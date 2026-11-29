@@ -1,0 +1,3 @@
+# Check out LF everywhere, Windows included: tests compare checked-in text, such as
+# THIRD-PARTY-NOTICES, with what the code generates, byte for byte.
+* text=auto eol=lf
