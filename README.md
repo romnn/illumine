@@ -134,10 +134,11 @@ Every other language bat has a syntax for is highlighted with that syntax.
 `illumine css <light> <dark>` takes any two of:
 
 ```text
-carbonfox         catppuccin-latte  catppuccin-mocha  dayfox
-duskfox           github-dark       github-light      nightfox
-nordfox           one-dark          one-light         rose-pine
-rose-pine-dawn    solarized-light   terafox           tokyonight-night
+carbon-light      carbonfox         catppuccin-latte  catppuccin-mocha
+dayfox            duskfox           github-dark       github-light
+nightfox          nordfox           one-dark          one-light
+rose-pine         rose-pine-dawn    solarized-light   terafox
+tokyonight-night
 ```
 
 The stylesheet starts with the palettes' sources and licenses, in a `/*!` comment that minifiers

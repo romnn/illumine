@@ -1,0 +1,38 @@
+name = "carbon-light"
+title = "Carbon Light"
+# Carbonfox's roles in IBM Carbon's darker grades, for light backgrounds: where Carbonfox takes a
+# hue's 30 or 40 grade, this palette takes its 60 or 70, and the grays run the other way.
+source = "IBM Carbon Design System, @carbon/colors"
+license = "Apache-2.0, Copyright IBM Corp. 2015, 2026"
+license-file = "carbon.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers.
+[code]
+background = "#f4f4f4"
+text = "#161616"
+faint = "#8d8d8d"
+
+[syntax]
+keyword = "#8a3ffc"
+function = "#0f62fe"
+type = "#007d79"
+string = "#198038"
+constant = "#005d5d"
+comment = "#6f6f6f"
+parameter = "#393939"
+attribute = "#d02670"
+operator = "#525252"
+punctuation = "#525252"
+property = "#0043ce"
+special = "#9f1853"
+tag = "#8a3ffc"
+escape = "#0072c3"
+heading = "#007d79"
+emphasis = "#d02670"
+strong = "#005d5d"
+link = "#0072c3"
+raw = "#005d5d"
+list = "#8a3ffc"
+quote = "#0043ce"
+inserted = "#198038"
+deleted = "#da1e28"
