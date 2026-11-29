@@ -1,6 +1,6 @@
 //! The built-in palettes: the colors code takes in each of code-review's built-in themes, and in
-//! Dayfox, Carbonfox's light partner, read from `themes/<name>.toml`, each naming its source and
-//! its license.
+//! Dayfox and Carbon Light, two light partners for Carbonfox, read from `themes/<name>.toml`, each
+//! naming its source and its license.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::Tone;
 
-/// The palette files, in code-review's order of its built-in themes, then Dayfox.
+/// The palette files, in code-review's order of its built-in themes, then Dayfox and Carbon Light.
 const FILES: &[&str] = &[
     include_str!("../themes/carbonfox.toml"),
     include_str!("../themes/tokyonight-night.toml"),
@@ -28,6 +28,7 @@ const FILES: &[&str] = &[
     include_str!("../themes/github-light.toml"),
     include_str!("../themes/solarized-light.toml"),
     include_str!("../themes/dayfox.toml"),
+    include_str!("../themes/carbon-light.toml"),
 ];
 
 /// The license texts of the palettes' sources, each as its repository ships it.
@@ -35,6 +36,10 @@ const LICENSE_FILES: &[LicenseFile] = &[
     LicenseFile {
         name: "atom.txt",
         text: include_str!("../licenses/palettes/atom.txt"),
+    },
+    LicenseFile {
+        name: "carbon.txt",
+        text: include_str!("../licenses/palettes/carbon.txt"),
     },
     LicenseFile {
         name: "catppuccin.txt",
