@@ -1,0 +1,40 @@
+name = "one-light"
+title = "One Light"
+# With One Dark's choice of roles.
+source = "Atom's One Light syntax theme, packages/one-light-syntax/styles/colors.less"
+license = "MIT, Copyright (c) 2016 GitHub Inc."
+license-file = "atom.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#fafafa"
+text = "#383a42"
+faint = "#a0a1a7"
+
+[syntax]
+keyword = "#a626a4"
+function = "#4078f2"
+type = "#cb7701"
+string = "#50a14f"
+constant = "#b76b01"
+comment = "#a0a1a7"
+parameter = "#e45649"
+attribute = "#cb7701"
+operator = "#0184bc"
+punctuation = "#383a42"
+property = "#e45649"
+special = "#cb7701"
+tag = "#e45649"
+escape = "#0184bc"
+# Markup colors in the roles One Dark gives them.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#e45649"
+emphasis = "#a626a4"
+strong = "#b76b01"
+link = "#a626a4"
+raw = "#50a14f"
+list = "#e45649"
+quote = "#cb7701"
+inserted = "#50a14f"
+deleted = "#e45649"

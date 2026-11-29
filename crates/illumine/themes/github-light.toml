@@ -1,0 +1,41 @@
+name = "github-light"
+title = "GitHub Light"
+# With its diff line backgrounds and prettylights syntax colors.
+source = "primer/primitives' light theme as github-vscode-theme ships it"
+license = "MIT, Copyright (c) 2018 GitHub Inc."
+license-file = "primer-primitives.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#ffffff"
+text = "#1f2328"
+faint = "#6e7781"
+
+[syntax]
+keyword = "#cf222e"
+function = "#8250df"
+type = "#953800"
+string = "#0a3069"
+constant = "#0550ae"
+comment = "#6e7781"
+parameter = "#1f2328"
+attribute = "#0550ae"
+operator = "#0550ae"
+punctuation = "#1f2328"
+property = "#0550ae"
+special = "#cf222e"
+tag = "#116329"
+escape = "#116329"
+# Markup colors as primer's prettylights picks them.
+# Emphasized and strong text keep the text color; quotes are dimmed.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#0550ae"
+emphasis = "#1f2328"
+strong = "#1f2328"
+link = "#0a3069"
+raw = "#0550ae"
+list = "#3b2300"
+quote = "#59636e"
+inserted = "#116329"
+deleted = "#82071e"

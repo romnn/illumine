@@ -1,0 +1,36 @@
+[package]
+name = "illumine-cli"
+description = "Highlights the code blocks of a built static site, and of a live preview through a proxy, as code-review highlights code"
+license.workspace = true
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+readme.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "illumine"
+path = "src/main.rs"
+# The library it uses is called `illumine` too, whose documentation is the one to build.
+doc = false
+
+[dependencies]
+clap.workspace = true
+color-eyre.workspace = true
+html-escape.workspace = true
+illumine.workspace = true
+indoc.workspace = true
+lol_html.workspace = true
+thiserror.workspace = true
+tiny_http.workspace = true
+ureq.workspace = true
+
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc.workspace = true
+
+[dev-dependencies]
+googletest.workspace = true
+
+[lints]
+workspace = true

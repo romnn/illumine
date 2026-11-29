@@ -1,0 +1,44 @@
+name = "github-dark"
+title = "GitHub Dark"
+# With its diff line backgrounds and prettylights syntax colors; the translucent selection and
+# diff line backgrounds are composited over the background, because a theme file takes opaque
+# colors.
+source = "primer/primitives' dark theme as github-vscode-theme ships it"
+license = "MIT, Copyright (c) 2020 Primer"
+license-file = "github-vscode-theme.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#0d1117"
+text = "#e6edf3"
+faint = "#6e7681"
+
+[syntax]
+keyword = "#ff7b72"
+function = "#d2a8ff"
+type = "#ffa657"
+string = "#a5d6ff"
+constant = "#79c0ff"
+comment = "#8b949e"
+parameter = "#e6edf3"
+attribute = "#79c0ff"
+operator = "#79c0ff"
+punctuation = "#e6edf3"
+property = "#79c0ff"
+special = "#ff7b72"
+tag = "#7ee787"
+escape = "#7ee787"
+# Markup colors as GitHub Dark Default picks them, but its theme file has no list marker,
+# so the list takes primer's prettylights color.
+# Emphasized and strong text keep the text color; quotes are dimmed.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#79c0ff"
+emphasis = "#e6edf3"
+strong = "#e6edf3"
+link = "#a5d6ff"
+raw = "#79c0ff"
+list = "#f2cc60"
+quote = "#7d8590"
+inserted = "#7ee787"
+deleted = "#ffa198"

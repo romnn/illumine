@@ -1,0 +1,41 @@
+name = "tokyonight-night"
+title = "Tokyo Night"
+# With its highlight groups' choices.
+source = "tokyonight.nvim by folke, lua/tokyonight/colors/night.lua and storm.lua"
+license = "Apache-2.0"
+license-file = "tokyonight.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#1a1b26"
+text = "#c0caf5"
+faint = "#565f89"
+
+[syntax]
+keyword = "#bb9af7"
+function = "#7aa2f7"
+type = "#2ac3de"
+string = "#9ece6a"
+constant = "#ff9e64"
+comment = "#565f89"
+parameter = "#e0af68"
+attribute = "#7dcfff"
+operator = "#89ddff"
+punctuation = "#89ddff"
+property = "#73daca"
+special = "#f7768e"
+tag = "#f7768e"
+escape = "#bb9af7"
+# Markup colors as Helix's tokyonight theme picks them.
+# Emphasized and strong text keep the text color, as tokyonight.nvim draws them; quotes are dimmed.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#7aa2f7"
+emphasis = "#c0caf5"
+strong = "#c0caf5"
+link = "#1abc9c"
+raw = "#7aa2f7"
+list = "#ff9e64"
+quote = "#a9b1d6"
+inserted = "#9ece6a"
+deleted = "#f7768e"

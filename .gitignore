@@ -1,0 +1,11 @@
+.DS_Store
+/target/
+/.task/
+.cooldown.lock
+goreleaser-dist/
+.intentionally-empty-file.o
+*_compiler_family.o
+# Grammar sources illumine's build.rs fetches; `task grammars:fetch` fills it.
+/crates/illumine/_cache/
+# Bytecode Python writes when a script under scripts/ is imported, as tests do.
+__pycache__/

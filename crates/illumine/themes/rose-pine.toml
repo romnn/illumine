@@ -1,0 +1,39 @@
+name = "rose-pine"
+title = "Rosé Pine"
+source = "rose-pine/palette"
+license = "MIT, Copyright (c) mvllow"
+license-file = "rose-pine.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#191724"
+text = "#e0def4"
+faint = "#6e6a86"
+
+[syntax]
+keyword = "#31748f"
+function = "#ebbcba"
+type = "#9ccfd8"
+string = "#f6c177"
+constant = "#f6c177"
+comment = "#6e6a86"
+parameter = "#c4a7e7"
+attribute = "#c4a7e7"
+operator = "#908caa"
+punctuation = "#908caa"
+property = "#c4a7e7"
+special = "#eb6f92"
+tag = "#9ccfd8"
+escape = "#31748f"
+# Markup colors as Helix's rose_pine theme picks them, links in their targets' color.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#c4a7e7"
+emphasis = "#e0def4"
+strong = "#e0def4"
+link = "#c4a7e7"
+raw = "#908caa"
+list = "#6e6a86"
+quote = "#908caa"
+inserted = "#31748f"
+deleted = "#eb6f92"

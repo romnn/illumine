@@ -1,0 +1,39 @@
+name = "catppuccin-mocha"
+title = "Catppuccin Mocha"
+source = "catppuccin/palette"
+license = "MIT, Copyright (c) 2021 Catppuccin"
+license-file = "catppuccin.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#1e1e2e"
+text = "#cdd6f4"
+faint = "#6c7086"
+
+[syntax]
+keyword = "#cba6f7"
+function = "#89b4fa"
+type = "#f9e2af"
+string = "#a6e3a1"
+constant = "#fab387"
+comment = "#9399b2"
+parameter = "#eba0ac"
+attribute = "#f9e2af"
+operator = "#89dceb"
+punctuation = "#9399b2"
+property = "#b4befe"
+special = "#f38ba8"
+tag = "#cba6f7"
+escape = "#f5c2e7"
+# Markup colors as Helix's catppuccin_mocha theme picks them.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#f38ba8"
+emphasis = "#f38ba8"
+strong = "#f38ba8"
+link = "#b4befe"
+raw = "#a6e3a1"
+list = "#94e2d5"
+quote = "#f5c2e7"
+inserted = "#a6e3a1"
+deleted = "#f38ba8"

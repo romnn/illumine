@@ -1,0 +1,40 @@
+name = "nightfox"
+title = "Nightfox"
+# The palette is evaluated with nightfox's own color functions.
+source = "nightfox.nvim by EdenEast, lua/nightfox/palette/nightfox.lua"
+license = "MIT, Copyright (c) 2021 James Simpson"
+license-file = "nightfox.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#192330"
+text = "#cdcecf"
+faint = "#71839b"
+
+[syntax]
+keyword = "#9d79d6"
+function = "#86abdc"
+type = "#dbc074"
+string = "#81b29a"
+constant = "#f6b079"
+comment = "#738091"
+parameter = "#dfdfe0"
+attribute = "#dc8ed9"
+operator = "#aeafb0"
+punctuation = "#aeafb0"
+property = "#719cd6"
+special = "#c94f6d"
+tag = "#9d79d6"
+escape = "#e0c989"
+# Markup colors as Helix's nightfox theme picks them.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#dbc074"
+emphasis = "#d67ad2"
+strong = "#f4a261"
+link = "#e0c989"
+raw = "#f4a261"
+list = "#9d79d6"
+quote = "#719cd6"
+inserted = "#81b29a"
+deleted = "#c94f6d"

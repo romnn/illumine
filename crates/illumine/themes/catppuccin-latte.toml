@@ -1,0 +1,39 @@
+name = "catppuccin-latte"
+title = "Catppuccin Latte"
+source = "catppuccin/palette"
+license = "MIT, Copyright (c) 2021 Catppuccin"
+license-file = "catppuccin.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#eff1f5"
+text = "#4c4f69"
+faint = "#8c8fa1"
+
+[syntax]
+keyword = "#8839ef"
+function = "#1e66f5"
+type = "#df8e1d"
+string = "#40a02b"
+constant = "#fe640b"
+comment = "#7c7f93"
+parameter = "#e64553"
+attribute = "#df8e1d"
+operator = "#04a5e5"
+punctuation = "#7c7f93"
+property = "#7287fd"
+special = "#d20f39"
+tag = "#8839ef"
+escape = "#ea76cb"
+# Markup colors as Helix's catppuccin_latte theme picks them.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#d20f39"
+emphasis = "#d20f39"
+strong = "#d20f39"
+link = "#7287fd"
+raw = "#40a02b"
+list = "#179299"
+quote = "#ea76cb"
+inserted = "#40a02b"
+deleted = "#d20f39"

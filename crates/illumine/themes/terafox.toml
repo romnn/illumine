@@ -1,0 +1,40 @@
+name = "terafox"
+title = "Terafox"
+# The palette is evaluated with nightfox's own color functions.
+source = "nightfox.nvim by EdenEast, lua/nightfox/palette/terafox.lua"
+license = "MIT, Copyright (c) 2021 James Simpson"
+license-file = "nightfox.txt"
+
+# The code's background, its plain text and its quietest text, such as line numbers, which
+# code-review's built-in theme of the same name takes too.
+[code]
+background = "#152528"
+text = "#e6eaea"
+faint = "#587b7b"
+
+[syntax]
+keyword = "#ad5c7c"
+function = "#73a3b7"
+type = "#fda47f"
+string = "#7aa4a1"
+constant = "#ff9664"
+comment = "#6d7f8b"
+parameter = "#ebebeb"
+attribute = "#d38d97"
+operator = "#cbd9d8"
+punctuation = "#cbd9d8"
+property = "#5a93aa"
+special = "#e85c51"
+tag = "#ad5c7c"
+escape = "#fdb292"
+# Markup colors in the roles Helix's nightfox theme gives them.
+# Inserted and deleted lines take code-review's diff text colors.
+heading = "#fda47f"
+emphasis = "#d38d97"
+strong = "#ff9664"
+link = "#fdb292"
+raw = "#ff9664"
+list = "#ad5c7c"
+quote = "#5a93aa"
+inserted = "#7aa4a1"
+deleted = "#e85c51"

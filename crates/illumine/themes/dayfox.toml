@@ -1,0 +1,40 @@
+name = "dayfox"
+title = "Dayfox"
+# The palette is evaluated with nightfox's own color functions, in the roles code-review's
+# nightfox themes give its spec; Carbonfox's light partner.
+source = "nightfox.nvim by EdenEast, lua/nightfox/palette/dayfox.lua"
+license = "MIT, Copyright (c) 2021 James Simpson"
+license-file = "nightfox.txt"
+
+# The spec's default background and text, and its line numbers' color.
+[code]
+background = "#f6f2ee"
+text = "#3d2b5a"
+faint = "#824d5b"
+
+[syntax]
+keyword = "#6e33ce"
+function = "#223d90"
+type = "#ac5402"
+string = "#396847"
+constant = "#7f5152"
+comment = "#837a72"
+parameter = "#352c24"
+attribute = "#8b369a"
+operator = "#643f61"
+punctuation = "#643f61"
+property = "#2848a9"
+special = "#a5222f"
+tag = "#6e33ce"
+escape = "#924702"
+# Markup colors in the roles Helix's nightfox theme gives them.
+# Inserted and deleted lines take green and red, as code-review's diff text colors do.
+heading = "#ac5402"
+emphasis = "#8b369a"
+strong = "#7f5152"
+link = "#924702"
+raw = "#7f5152"
+list = "#6e33ce"
+quote = "#2848a9"
+inserted = "#396847"
+deleted = "#a5222f"
