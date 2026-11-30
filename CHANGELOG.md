@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.1.2
+
 - **Install with Homebrew.** `brew install --cask romnn/tap/illumine` installs the release binary on
   macOS and Linux.
 
