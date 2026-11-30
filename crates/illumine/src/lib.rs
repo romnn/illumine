@@ -15,7 +15,7 @@
 //! A document's name for a language, such as a Markdown fence's `py`, resolves as injections
 //! resolve it ([`resolve_token`]).
 //! [`highlight`] then gives each line's runs of [`Tone`]s within a [`Deadline`], and a
-//! [`Palette`] colors each tone.
+//! [`Palette`] colors each tone, and the output of a shell session with its terminal's colors.
 //!
 //! A template, such as a Helm chart's `templates/deployment.yaml` or `nginx.conf.j2`, is
 //! highlighted by its template language, and its literal text, its [`Data`], as the language of
@@ -65,7 +65,7 @@ mod tests;
 pub use deadline::Deadline;
 use languages::Languages;
 pub use notices::notices;
-pub use palette::{Color, Palette};
+pub use palette::{Color, Palette, TERMINAL_COLORS};
 use registry::{Engine, Row};
 pub use tones::Tone;
 

@@ -38,3 +38,23 @@ list = "#dc322f"
 quote = "#2aa198"
 inserted = "#859900"
 deleted = "#dc322f"
+
+# Solarized's terminal colors with the base tones inverted, as its README says for a light
+# background.
+[terminal]
+black = "#eee8d5"
+red = "#dc322f"
+green = "#859900"
+yellow = "#b58900"
+blue = "#268bd2"
+magenta = "#d33682"
+cyan = "#2aa198"
+white = "#073642"
+bright-black = "#fdf6e3"
+bright-red = "#cb4b16"
+bright-green = "#93a1a1"
+bright-yellow = "#839496"
+bright-blue = "#657b83"
+bright-magenta = "#6c71c4"
+bright-cyan = "#586e75"
+bright-white = "#002b36"

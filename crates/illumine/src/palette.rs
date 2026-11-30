@@ -1,6 +1,9 @@
 //! The built-in palettes: the colors code takes in each of code-review's built-in themes, and in
 //! Dayfox and Carbon Light, two light partners for Carbonfox, read from `themes/<name>.toml`, each
 //! naming its source and its license.
+//!
+//! A palette also carries the 16 colors of its theme's terminal, which color the output of a shell
+//! session.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -77,6 +80,27 @@ struct LicenseFile {
     text: &'static str,
 }
 
+/// The names of the 16 terminal colors, in the order of their SGR codes: 30 to 37 for the first
+/// eight and 90 to 97 for their bright variants.
+pub const TERMINAL_COLORS: [&str; 16] = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+];
+
 /// The palettes, parsed once; a test holds that every file parses.
 static PALETTES: LazyLock<Vec<Palette>> =
     LazyLock::new(|| FILES.iter().filter_map(|text| parse(text).ok()).collect());
@@ -127,6 +151,8 @@ pub struct Palette {
     pub text: Color,
     /// The quietest text, such as line numbers.
     pub faint: Color,
+    /// The terminal's colors, in the order of [`TERMINAL_COLORS`].
+    pub terminal: [Color; TERMINAL_COLORS.len()],
     /// Each tone's color, at its position in [`Tone::ALL`]; `None` only for [`Tone::Plain`].
     tones: [Option<Color>; Tone::ALL.len()],
 }
@@ -165,6 +191,7 @@ struct PaletteFile {
     license_file: String,
     code: Code,
     syntax: BTreeMap<String, String>,
+    terminal: BTreeMap<String, String>,
 }
 
 /// A palette file's `[code]` section.
@@ -183,15 +210,19 @@ enum ParseError {
     Toml(#[from] toml::de::Error),
     #[error("{key} = {value:?} is not a #rrggbb color")]
     Color { key: String, value: String },
-    #[error("[syntax] {0} is missing")]
-    Missing(&'static str),
-    #[error("[syntax] {0} is no tone but plain")]
-    Unknown(String),
+    #[error("[{section}] {key} is missing")]
+    Missing {
+        section: &'static str,
+        key: &'static str,
+    },
+    #[error("[{section}] {key} is not one of its keys")]
+    Unknown { section: &'static str, key: String },
     #[error("license-file = {0:?} is not under licenses/palettes")]
     LicenseFile(String),
 }
 
-/// Parses a palette file, which colors every tone but plain and nothing else.
+/// Parses a palette file, which colors every tone but plain and every terminal color, and nothing
+/// else.
 fn parse(text: &str) -> Result<Palette, ParseError> {
     let file: PaletteFile = toml::from_str(text)?;
     let license_text = LICENSE_FILES
@@ -210,18 +241,43 @@ fn parse(text: &str) -> Result<Palette, ParseError> {
         .keys()
         .find(|key| *key == Tone::Plain.key() || !Tone::ALL.iter().any(|tone| tone.key() == *key))
     {
-        return Err(ParseError::Unknown(key.clone()));
+        return Err(ParseError::Unknown {
+            section: "syntax",
+            key: key.clone(),
+        });
     }
     let mut tones = [None; Tone::ALL.len()];
     for (slot, tone) in tones.iter_mut().zip(Tone::ALL) {
         if tone == Tone::Plain {
             continue;
         }
-        let value = file
-            .syntax
-            .get(tone.key())
-            .ok_or(ParseError::Missing(tone.key()))?;
+        let value = file.syntax.get(tone.key()).ok_or(ParseError::Missing {
+            section: "syntax",
+            key: tone.key(),
+        })?;
         *slot = Some(color(tone.key(), value)?);
+    }
+    if let Some(key) = file
+        .terminal
+        .keys()
+        .find(|key| !TERMINAL_COLORS.contains(&key.as_str()))
+    {
+        return Err(ParseError::Unknown {
+            section: "terminal",
+            key: key.clone(),
+        });
+    }
+    let mut terminal = [Color {
+        red: 0,
+        green: 0,
+        blue: 0,
+    }; TERMINAL_COLORS.len()];
+    for (slot, key) in terminal.iter_mut().zip(TERMINAL_COLORS) {
+        let value = file.terminal.get(key).ok_or(ParseError::Missing {
+            section: "terminal",
+            key,
+        })?;
+        *slot = color(key, value)?;
     }
     Ok(Palette {
         background: color("background", &file.code.background)?,
@@ -232,6 +288,7 @@ fn parse(text: &str) -> Result<Palette, ParseError> {
         source: file.source,
         license: file.license,
         license_text,
+        terminal,
         tones,
     })
 }
@@ -290,6 +347,29 @@ mod tests {
         );
         let dayfox = Palette::named("dayfox").ok_or_eyre("dayfox is built in")?;
         expect_that!(dayfox.text.to_string(), eq("#3d2b5a"));
+        // Terminal colors keep the order of their SGR codes.
+        let carbonfox = Palette::named("carbonfox").ok_or_eyre("carbonfox is built in")?;
+        expect_that!(
+            carbonfox.terminal.map(|color| color.to_string()),
+            elements_are![
+                eq("#282828"),
+                eq("#ee5396"),
+                eq("#25be6a"),
+                eq("#08bdba"),
+                eq("#78a9ff"),
+                eq("#be95ff"),
+                eq("#33b1ff"),
+                eq("#dfdfe0"),
+                eq("#484848"),
+                eq("#f16da6"),
+                eq("#46c880"),
+                eq("#2dc7c4"),
+                eq("#8cb6ff"),
+                eq("#c8a5ff"),
+                eq("#52bdff"),
+                eq("#e4e4e5"),
+            ]
+        );
         Ok(())
     }
 
@@ -323,11 +403,31 @@ mod tests {
         let one_light = FILES.get(12).ok_or_eyre("one-light is the 13th file")?;
         expect_that!(
             parse(&one_light.replace("keyword = ", "keywords = ")),
-            err(matches_pattern!(ParseError::Unknown(_)))
+            err(matches_pattern!(ParseError::Unknown {
+                section: eq(&"syntax"),
+                ..
+            }))
         );
         expect_that!(
             parse(&one_light.replace("tag = \"#e45649\"\n", "")),
-            err(matches_pattern!(ParseError::Missing(eq(&"tag"))))
+            err(matches_pattern!(ParseError::Missing {
+                section: eq(&"syntax"),
+                key: eq(&"tag"),
+            }))
+        );
+        expect_that!(
+            parse(&one_light.replace("bright-white = ", "brightest-white = ")),
+            err(matches_pattern!(ParseError::Unknown {
+                section: eq(&"terminal"),
+                key: eq("brightest-white"),
+            }))
+        );
+        expect_that!(
+            parse(&one_light.replace("\nbright-white = ", "\n# bright-white = ")),
+            err(matches_pattern!(ParseError::Missing {
+                section: eq(&"terminal"),
+                key: eq(&"bright-white"),
+            }))
         );
         expect_that!(
             parse(&one_light.replace("atom.txt", "elsewhere.txt")),
