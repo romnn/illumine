@@ -24,6 +24,8 @@ use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
 use lol_html::{EndTagHandler, RewriteStrSettings, element, text};
 
+use crate::console;
+
 /// Selects the code element of a fenced code block.
 const BLOCK: &str = r#"pre > code[class*="language-"]"#;
 
@@ -115,6 +117,15 @@ struct PageState {
     unsupported: BTreeSet<String>,
 }
 
+impl PageState {
+    /// The open block, when it is a shell session.
+    fn as_mut_session(&mut self) -> Option<&mut OpenBlock> {
+        self.open
+            .as_mut()
+            .filter(|block| console::is_session(&block.language))
+    }
+}
+
 /// Highlights every code block of one HTML page.
 ///
 /// # Errors
@@ -147,25 +158,50 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 let Some(block) = state.open.take() else {
                     return Ok(());
                 };
-                let syntax = illumine::resolve_token(&block.language);
-                if syntax == Syntax::Plain {
-                    end.before(&block.source, ContentType::Html);
-                    state.unsupported.insert(block.language);
+                let source = html_escape::decode_html_entities(&block.source);
+                let deadline = Deadline::after(BLOCK_BUDGET);
+                let html = if console::is_session(&block.language) {
+                    console::markup(&source, deadline)
                 } else {
-                    let source = html_escape::decode_html_entities(&block.source);
-                    let lines =
-                        illumine::highlight(&syntax, &source, Deadline::after(BLOCK_BUDGET));
-                    end.before(&markup(&source, &lines), ContentType::Html);
-                    state.blocks += 1;
-                }
+                    let syntax = illumine::resolve_token(&block.language);
+                    if syntax == Syntax::Plain {
+                        end.before(&block.source, ContentType::Html);
+                        state.unsupported.insert(block.language);
+                        return Ok(());
+                    }
+                    markup(&source, &illumine::highlight(&syntax, &source, deadline))
+                };
+                end.before(&html, ContentType::Html);
+                state.blocks += 1;
                 Ok(())
             });
             code.on_end_tag(on_end)?;
             Ok(())
         }))
         // Nested markup goes, and its text joins the block's source.
+        // A shell session's output spans, from an earlier run, turn back into the escapes they
+        // were written from, so the second run keeps their styles.
         .append_element_content_handler(element!(BLOCK_DESCENDANT, |inner| {
             inner.remove_and_keep_content();
+            let mut open = state.borrow_mut();
+            let Some(block) = open.as_mut_session() else {
+                return Ok(());
+            };
+            let Some(sgr) = inner
+                .get_attribute("class")
+                .and_then(|class| console::sgr(&class))
+            else {
+                return Ok(());
+            };
+            block.source.push_str(&sgr);
+            let state = Rc::clone(&state);
+            let on_end: EndTagHandler<'static> = Box::new(move |_| {
+                if let Some(block) = state.borrow_mut().as_mut_session() {
+                    block.source.push_str(console::RESET);
+                }
+                Ok(())
+            });
+            inner.on_end_tag(on_end)?;
             Ok(())
         }))
         .append_element_content_handler(text!(BLOCK, |chunk| {
@@ -191,7 +227,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
 
 /// `text` escaped, every byte of it, with the runs of `lines`, one entry per line as
 /// [`illumine::highlight`] gives them, wrapped in spans of their tones' classes.
-fn markup(text: &str, lines: &[Vec<Span>]) -> String {
+pub fn markup(text: &str, lines: &[Vec<Span>]) -> String {
     let mut html = String::with_capacity(text.len() * 2);
     for (number, line) in text.split_inclusive('\n').enumerate() {
         let mut at = 0;
@@ -217,7 +253,7 @@ fn markup(text: &str, lines: &[Vec<Span>]) -> String {
 }
 
 /// Appends `text` to `html`, its markup characters and quotes escaped.
-fn escape(html: &mut String, text: &str) {
+pub fn escape(html: &mut String, text: &str) {
     for letter in text.chars() {
         match letter {
             '&' => html.push_str("&amp;"),
@@ -382,6 +418,41 @@ mod tests {
         let twice = highlight_page(&once)?.html;
 
         expect_that!(twice, eq(&once));
+        Ok(())
+    }
+
+    /// A shell session, under any of its names, keeps the styles of its captured output and no
+    /// escape byte, and a second run gives the same page.
+    #[gtest]
+    fn highlights_a_shell_session_once() -> eyre::Result<()> {
+        for name in ["console", "shell-session", "sh-session", "shellsession"] {
+            let html = format!(
+                "<pre><code class=\"language-{name}\">\x1b[1;32m$\x1b[0m cargo build\n\
+                 \x1b[33mwarning\x1b[0m: unused &amp; \x1b[1mbold\x1b[22m\n\
+                 plain</code></pre>"
+            );
+            let once = highlight_page(&html)?;
+            let twice = highlight_page(&once.html)?;
+
+            expect_that!(once.blocks, eq(1), "{name}");
+            expect_that!(once.unsupported, is_empty(), "{name}");
+            expect_that!(
+                once.html,
+                contains_substring(indoc! {r#"
+                    <span class="hl-ansi-yellow">warning</span>: unused &amp; <span class="hl-ansi-bold">bold</span>
+                    plain</code></pre>"#}),
+                "{name}"
+            );
+            expect_that!(
+                once.html,
+                starts_with(format!(
+                    r#"<pre><code class="language-{name}"><span class="hl-prompt">$</span> <span class="hl-function">cargo</span>"#
+                )),
+                "{name}"
+            );
+            expect_that!(once.html, not(contains_substring("\x1b")), "{name}");
+            expect_that!(twice.html, eq(&once.html), "{name}");
+        }
         Ok(())
     }
 

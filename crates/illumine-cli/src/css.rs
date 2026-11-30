@@ -1,8 +1,9 @@
 //! The stylesheet that colors highlighted pages in a light and a dark palette.
 
-use illumine::{Color, Palette, Tone};
+use illumine::{Color, Palette, TERMINAL_COLORS, Tone};
 use indoc::formatdoc;
 
+use crate::console::{ANSI, PROMPT};
 use crate::page::CLASS_PREFIX;
 
 /// The stylesheet for `light` and `dark`: both palettes' sources and the full text of each
@@ -12,6 +13,10 @@ use crate::page::CLASS_PREFIX;
 ///
 /// Headings and strong markup are bold and emphasized markup italic, as well as colored, as
 /// code-review draws them.
+///
+/// A shell session's prompt marker takes the faint text color, and its output's terminal styles
+/// take a rule each: the 16 terminal colors of both palettes, as text and as background colors,
+/// then bold, dim, italic and underlined text.
 #[must_use]
 pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
     let pair = |light: Color, dark: Color| format!("light-dark({light}, {dark})");
@@ -62,6 +67,24 @@ pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
             key = tone.key(),
         ))
     }));
+    for ((name, light_color), dark_color) in TERMINAL_COLORS
+        .into_iter()
+        .zip(light.terminal)
+        .zip(dark.terminal)
+    {
+        let color = pair(light_color, dark_color);
+        css.push_str(&formatdoc! {"
+            .{CLASS_PREFIX}{ANSI}{name} {{ color: {color}; }}
+            .{CLASS_PREFIX}{ANSI}bg-{name} {{ background-color: {color}; }}
+        "});
+    }
+    css.push_str(&formatdoc! {"
+        .{CLASS_PREFIX}{PROMPT} {{ color: var(--code-faint); }}
+        .{CLASS_PREFIX}{ANSI}bold {{ font-weight: bold; }}
+        .{CLASS_PREFIX}{ANSI}dim {{ opacity: 0.7; }}
+        .{CLASS_PREFIX}{ANSI}italic {{ font-style: italic; }}
+        .{CLASS_PREFIX}{ANSI}underline {{ text-decoration: underline; }}
+    "});
     css
 }
 
@@ -136,7 +159,12 @@ mod tests {
             contains_substring("Copyright (c) 2021 James Simpson")
         );
         expect_that!(mixed, contains_substring("Apache License"));
-        expect_that!(css.matches(".hl-").count(), eq(Tone::ALL.len() - 1));
+        // One rule per tone but plain, the prompt's, two per terminal color and four for the
+        // terminal's text attributes.
+        expect_that!(
+            css.matches(".hl-").count(),
+            eq(Tone::ALL.len() - 1 + 1 + 2 * TERMINAL_COLORS.len() + 4)
+        );
         Ok(())
     }
 }

@@ -132,6 +132,34 @@ EJS, ERB, Go, Go templates, Helm, HTML, Java, JavaScript, Jinja, JSON, JSONC, Lu
 Markdown, PowerShell, Python, Ruby, Rust, TOML, TSX, Twig, TypeScript and YAML.
 Every other language bat has a syntax for is highlighted with that syntax.
 
+## Shell sessions
+
+A `console` block, or `shell-session`, `sh-session` or `shellsession`, shows a shell session.
+A line that starts with `$ ` is a command, highlighted as Bash after a muted prompt, and a command
+line that ends in `\` continues on the next line.
+Every other line is output:
+
+````markdown
+```console
+$ bumpversion show-bump major
+old_version=1.4.2
+new_version=2.0.0
+```
+````
+
+Output captured from a terminal keeps its colors: the ANSI escapes in it become classes that
+`illumine css` colors with the palettes' terminal colors, and every other escape is dropped.
+A Hugo site can include a captured file, such as `assets/terminals/show.ansi`, with a shortcode
+that writes it into a `console` block, `layouts/_shortcodes/terminal.html`:
+
+```go-html-template
+{{- $text := (resources.Get (printf "terminals/%s" (.Get 0))).Content | strings.TrimRight "\n" }}
+{{- printf "````console\n%s\n````" $text }}
+```
+
+A page calls it as `{{% terminal "show.ansi" %}}`, and a captured file holds its own prompt
+lines, such as `printf '$ %s\n' "$*"` before the command's output.
+
 ## Palettes
 
 `illumine css <light> <dark>` takes any two of:

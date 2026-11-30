@@ -1,6 +1,7 @@
 //! `illumine`: highlights the code blocks of a static site as code-review highlights code, in a
 //! built site, in a live preview, and with the stylesheet that colors them.
 
+mod console;
 mod css;
 mod page;
 mod serve;
