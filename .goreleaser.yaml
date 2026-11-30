@@ -37,5 +37,37 @@ changelog:
     filters:
         exclude: ["^ci:", "^docs:", "^test:"]
 
+homebrew_casks:
+    - name: *bin
+      ids: [*bin]
+      description: "Highlights the code blocks of a static site as code-review highlights code."
+      # goreleaser expands the cask text before Homebrew reads it, so the Homebrew
+      # token must be escaped.
+      # Unsigned macOS binaries keep the quarantine attribute that Homebrew stages,
+      # so the cask clears it after install.
+      custom_block: |
+          os macos: "darwin", linux: "linux"
+
+          postflight_steps do
+            on_macos do
+              if_path_exists "/usr/bin/xattr" do
+                run "/usr/bin/xattr",
+                    args:         ["-dr", "com.apple.quarantine", "{{ `{{staged_path}}` }}/illumine"],
+                    must_succeed: false
+              end
+            end
+          end
+      directory: Casks
+      commit_author:
+          name: romnn
+          email: contact@romnn.com
+      repository:
+          owner: romnn
+          name: homebrew-tap
+          branch: main
+          token: "{{ .Env.TAP_GITHUB_TOKEN }}"
+          pull_request:
+              enabled: false
+
 release:
     draft: false
