@@ -65,6 +65,9 @@ Not for:
 Pick one:
 
 ```bash
+# With Homebrew, on macOS and Linux
+brew install --cask romnn/tap/illumine
+
 # With mise, from the prebuilt release binaries
 mise use -g github:romnn/illumine
 
