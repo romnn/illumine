@@ -23,7 +23,7 @@ archives:
       formats: ["tar.gz"]
       name_template: "{{ .Binary }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
       # THIRD-PARTY-NOTICES holds the licenses of the grammars, Helix queries, linked crates, bat
-      # syntaxes and palettes the binary embeds.
+      # syntaxes, palettes and terminal themes the binary embeds.
       files: [LICENSE-MIT, LICENSE-APACHE, THIRD-PARTY-NOTICES]
       format_overrides:
           - goos: windows

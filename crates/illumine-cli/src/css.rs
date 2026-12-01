@@ -1,31 +1,48 @@
-//! The stylesheet that colors highlighted pages in a light and a dark palette.
+//! The stylesheet that colors highlighted pages in a light and a dark palette, and shell
+//! sessions' output in a light and a dark terminal theme.
 
-use illumine::{Color, Palette, Tone};
+use illumine::{Color, Palette, TerminalTheme, Tone};
 use indoc::formatdoc;
 
+use crate::console::ATTRIBUTE_PREFIX;
 use crate::page::CLASS_PREFIX;
 
-/// The stylesheet for `light` and `dark`: both palettes' sources and the full text of each
-/// distinct license, in a `/*!` comment, which minifiers such as Hugo's keep, the code's
-/// background, text and faint text as custom properties, each a `light-dark()` of the two
-/// palettes, then one rule per tone but plain.
+/// A light and a dark theme of one kind.
+#[derive(Debug, Clone, Copy)]
+pub struct Pair<T> {
+    /// The theme of light mode.
+    pub light: T,
+    /// The theme of dark mode.
+    pub dark: T,
+}
+
+/// The stylesheet for the `code` palettes and the `terminal` themes: their sources and the full
+/// text of each distinct license, in a `/*!` comment, which minifiers such as Hugo's keep, the
+/// code's background, text and faint text and the terminal's 16 base colors, `--ansi-0` to
+/// `--ansi-15`, as custom properties, each a `light-dark()` of the two themes, then one rule per
+/// tone but plain and one per terminal text attribute.
 ///
 /// Headings and strong markup are bold and emphasized markup italic, as well as colored, as
 /// code-review draws them.
 #[must_use]
-pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
+pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> String {
     let pair = |light: Color, dark: Color| format!("light-dark({light}, {dark})");
+    let Pair { light, dark } = code;
     let mut licenses = vec![light.license_text];
-    if dark.license_text != light.license_text {
-        licenses.push(dark.license_text);
+    for license in [dark.license_text, TerminalTheme::LICENSE_TEXT] {
+        if !licenses.contains(&license) {
+            licenses.push(license);
+        }
     }
     let licenses: Vec<&str> = licenses.into_iter().map(str::trim_end).collect();
     let licenses = licenses.join("\n\n");
     let mut css = formatdoc! {"
-        /*! Code colors of {light_title} and {dark_title}, from illumine's palettes; written by
-           `illumine css {light_name} {dark_name}`.
+        /*! Code colors of {light_title} and {dark_title}, from illumine's palettes, and terminal
+           colors of {terminal_light} and {terminal_dark}, from Ghostty's themes; written by
+           `illumine css {light_name} {dark_name} --terminal light=\"{terminal_light}\" --terminal dark=\"{terminal_dark}\"`.
            {light_title}: {light_source} ({light_license}).
            {dark_title}: {dark_source} ({dark_license}).
+           {terminal_light} and {terminal_dark}: {terminal_source} ({terminal_license}).
 
         {licenses}
 
@@ -34,7 +51,6 @@ pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
           --code-background: {background};
           --code-text: {text};
           --code-faint: {faint};
-        }}
     ",
         light_title = light.title,
         dark_title = dark.title,
@@ -44,11 +60,25 @@ pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
         light_license = light.license,
         dark_source = dark.source,
         dark_license = dark.license,
+        terminal_light = terminal.light.name,
+        terminal_dark = terminal.dark.name,
+        terminal_source = TerminalTheme::SOURCE,
+        terminal_license = TerminalTheme::LICENSE,
         background = pair(light.background, dark.background),
         text = pair(light.text, dark.text),
         faint = pair(light.faint, dark.faint),
     };
-    css.push('\n');
+    let base_colors = terminal
+        .light
+        .palette
+        .into_iter()
+        .zip(terminal.dark.palette);
+    css.extend(
+        base_colors
+            .enumerate()
+            .map(|(index, (light, dark))| format!("  --ansi-{index}: {};\n", pair(light, dark))),
+    );
+    css.push_str("}\n\n");
     // Plain code takes the text color, so it has no rule.
     css.extend(Tone::ALL.into_iter().filter_map(|tone| {
         let color = pair(light.color(tone)?, dark.color(tone)?);
@@ -62,6 +92,13 @@ pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
             key = tone.key(),
         ))
     }));
+    let prefix = format!("{CLASS_PREFIX}{ATTRIBUTE_PREFIX}");
+    css.push_str(&formatdoc! {"
+        .{prefix}bold {{ font-weight: bold; }}
+        .{prefix}dim {{ opacity: 0.7; }}
+        .{prefix}italic {{ font-style: italic; }}
+        .{prefix}underline {{ text-decoration: underline; }}
+    "});
     css
 }
 
@@ -72,13 +109,32 @@ mod tests {
 
     use super::*;
 
+    /// The default terminal themes.
+    fn terminal() -> eyre::Result<Pair<&'static TerminalTheme>> {
+        Ok(Pair {
+            light: TerminalTheme::named("GitHub Light High Contrast")
+                .ok_or_eyre("GitHub Light High Contrast is built in")?,
+            dark: TerminalTheme::named("GitHub Dark High Contrast")
+                .ok_or_eyre("GitHub Dark High Contrast is built in")?,
+        })
+    }
+
+    /// The stylesheet of the built-in palettes `light` and `dark` and the default terminal
+    /// themes.
+    fn named(light: &str, dark: &str) -> eyre::Result<String> {
+        let code = Pair {
+            light: Palette::named(light).ok_or_eyre("the light palette is built in")?,
+            dark: Palette::named(dark).ok_or_eyre("the dark palette is built in")?,
+        };
+        Ok(stylesheet(code, terminal()?))
+    }
+
     /// Every tone but plain gets a rule of both palettes' colors, markup keeps its weight and
-    /// slant, and the code's own colors are custom properties.
+    /// slant, the code's own colors and the terminal's base colors are custom properties, and
+    /// the terminal's text attributes get a rule each.
     #[gtest]
     fn every_tone_has_a_rule() -> eyre::Result<()> {
-        let light = Palette::named("one-light").ok_or_eyre("one-light is built in")?;
-        let dark = Palette::named("one-dark").ok_or_eyre("one-dark is built in")?;
-        let css = stylesheet(light, dark);
+        let css = named("one-light", "one-dark")?;
 
         expect_that!(
             css,
@@ -100,6 +156,26 @@ mod tests {
             )
         );
         expect_that!(css, not(contains_substring(".hl-plain")));
+        // The terminal's base colors pair both terminal themes, from black to bright white.
+        expect_that!(
+            css,
+            contains_substring("  --ansi-0: light-dark(#0e1116, #7a828e);\n")
+        );
+        expect_that!(
+            css,
+            contains_substring("  --ansi-15: light-dark(#88929d, #ffffff);\n}")
+        );
+        expect_that!(css.matches("  --ansi-").count(), eq(16));
+        expect_that!(
+            css,
+            contains_substring(".hl-ansi-bold { font-weight: bold; }")
+        );
+        expect_that!(
+            css,
+            contains_substring(
+                "GitHub Light High Contrast and GitHub Dark High Contrast: Ghostty's theme collection"
+            )
+        );
         // The stylesheet carries the palettes' notices, in a comment minifiers keep.
         expect_that!(
             css,
@@ -110,6 +186,7 @@ mod tests {
             contains_substring(indoc::indoc! {"
                 One Light: Atom's One Light syntax theme, packages/one-light-syntax/styles/colors.less (MIT, Copyright (c) 2016 GitHub Inc.).
                    One Dark: Atom's One Dark syntax theme, as onedark.nvim and Zed ship it (MIT, Copyright (c) 2016 GitHub Inc.).
+                   GitHub Light High Contrast and GitHub Dark High Contrast: Ghostty's theme collection, iTerm2-Color-Schemes at release-20261116-150709-494b809 (MIT, Copyright (c) 2011 to Present Mark Badolato).
 
                 Copyright (c) 2016 GitHub Inc."})
         );
@@ -119,24 +196,21 @@ mod tests {
             header.matches("Copyright (c) 2016 GitHub Inc.").count(),
             eq(3)
         );
-        let catppuccin = stylesheet(
-            Palette::named("catppuccin-latte").ok_or_eyre("latte is built in")?,
-            Palette::named("catppuccin-mocha").ok_or_eyre("mocha is built in")?,
-        );
+        // The palettes' shared license appears once, and the terminal themes' once.
+        let catppuccin = named("catppuccin-latte", "catppuccin-mocha")?;
         expect_that!(
             catppuccin.matches("Permission is hereby granted").count(),
-            eq(1)
+            eq(2)
         );
-        let mixed = stylesheet(
-            Palette::named("dayfox").ok_or_eyre("dayfox is built in")?,
-            Palette::named("tokyonight-night").ok_or_eyre("tokyonight is built in")?,
-        );
+        expect_that!(catppuccin, contains_substring("Mark Badolato"));
+        let mixed = named("dayfox", "tokyonight-night")?;
         expect_that!(
             mixed,
             contains_substring("Copyright (c) 2021 James Simpson")
         );
         expect_that!(mixed, contains_substring("Apache License"));
-        expect_that!(css.matches(".hl-").count(), eq(Tone::ALL.len() - 1));
+        // One rule per tone but plain, and four for the terminal's text attributes
+        expect_that!(css.matches(".hl-").count(), eq(Tone::ALL.len() - 1 + 4));
         Ok(())
     }
 }

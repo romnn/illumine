@@ -553,6 +553,7 @@ dependencies = [
 name = "illumine-cli"
 version = "0.1.2"
 dependencies = [
+ "anstyle-parse",
  "clap",
  "color-eyre",
  "googletest",

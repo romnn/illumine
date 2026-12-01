@@ -237,7 +237,7 @@ fn parse(text: &str) -> Result<Palette, ParseError> {
 }
 
 /// Parses a `#rrggbb` color.
-fn parse_color(text: &str) -> Option<Color> {
+pub(crate) fn parse_color(text: &str) -> Option<Color> {
     let digits = text.strip_prefix('#')?;
     if digits.len() != 6 {
         return None;

@@ -16,6 +16,7 @@
 //! resolve it ([`resolve_token`]).
 //! [`highlight`] then gives each line's runs of [`Tone`]s within a [`Deadline`], and a
 //! [`Palette`] colors each tone.
+//! A [`TerminalTheme`] colors what a terminal shows, such as a shell session's output.
 //!
 //! A template, such as a Helm chart's `templates/deployment.yaml` or `nginx.conf.j2`, is
 //! highlighted by its template language, and its literal text, its [`Data`], as the language of
@@ -56,6 +57,7 @@ mod notices;
 mod palette;
 mod registry;
 mod table;
+mod terminal;
 mod tones;
 mod tree;
 
@@ -67,6 +69,7 @@ use languages::Languages;
 pub use notices::notices;
 pub use palette::{Color, Palette};
 use registry::{Engine, Row};
+pub use terminal::TerminalTheme;
 pub use tones::Tone;
 
 /// One highlighted run within a line, in bytes of the line.

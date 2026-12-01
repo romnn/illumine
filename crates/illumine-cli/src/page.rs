@@ -8,9 +8,13 @@
 //! included, escaped again.
 //! Each token becomes `<span class="hl-<tone>">`, where `<tone>` is the key of its
 //! [`illumine::Tone`], such as `hl-keyword` or `hl-string`, which `illumine css` colors.
+//! A `console` block is a shell session, which [`crate::console`] writes.
 //!
-//! Markup already inside a block, such as the spans of a generator's own highlighter, is
-//! replaced, so rewriting twice gives the same page as rewriting once.
+//! The code element of every block written is marked with `data-illumine`, and a block that
+//! carries it is left as it is, so rewriting twice gives the same page as rewriting once; a
+//! shell session's escape sequences, which its styles come from, are gone once it is written.
+//! Markup inside an unmarked block, such as the spans of a generator's own highlighter, is
+//! replaced.
 //! A block whose language neither tier knows keeps its exact text.
 
 use std::cell::RefCell;
@@ -20,15 +24,20 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use illumine::{Deadline, Span, Syntax};
+
+use crate::console;
 use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
 use lol_html::{EndTagHandler, RewriteStrSettings, element, text};
 
-/// Selects the code element of a fenced code block.
-const BLOCK: &str = r#"pre > code[class*="language-"]"#;
+/// Selects the code element of a fenced code block not yet written.
+const BLOCK: &str = r#"pre > code[class*="language-"]:not([data-illumine])"#;
 
-/// Selects every element nested inside a code block.
-const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"] *"#;
+/// Selects every element nested inside such a code block.
+const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"]:not([data-illumine]) *"#;
+
+/// The attribute that marks the code element of a block written, which [`BLOCK`] leaves out.
+const WRITTEN: &str = "data-illumine";
 
 /// The prefix of a token's class, before its tone's key.
 pub const CLASS_PREFIX: &str = "hl-";
@@ -101,9 +110,20 @@ pub struct Report {
     pub unsupported: BTreeSet<String>,
 }
 
+/// How a block is written.
+enum Kind {
+    /// As a shell session.
+    Console,
+    /// As code of this syntax.
+    Code(Syntax),
+    /// As it is, since neither tier knows its language.
+    Unknown,
+}
+
 /// The block whose end tag the rewriter has not reached yet.
 struct OpenBlock {
     language: String,
+    kind: Kind,
     /// The block's text as it appears in the page, still escaped.
     source: String,
 }
@@ -135,8 +155,20 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 // The selector also matches a class such as `xlanguage-`.
                 return Ok(());
             };
+            let kind = if language == console::LANGUAGE {
+                Kind::Console
+            } else {
+                match illumine::resolve_token(&language) {
+                    Syntax::Plain => Kind::Unknown,
+                    syntax => Kind::Code(syntax),
+                }
+            };
+            if !matches!(kind, Kind::Unknown) {
+                code.set_attribute(WRITTEN, "")?;
+            }
             state.borrow_mut().open = Some(OpenBlock {
                 language,
+                kind,
                 source: String::new(),
             });
 
@@ -147,24 +179,37 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 let Some(block) = state.open.take() else {
                     return Ok(());
                 };
-                let syntax = illumine::resolve_token(&block.language);
-                if syntax == Syntax::Plain {
-                    end.before(&block.source, ContentType::Html);
-                    state.unsupported.insert(block.language);
-                } else {
-                    let source = html_escape::decode_html_entities(&block.source);
-                    let lines =
-                        illumine::highlight(&syntax, &source, Deadline::after(BLOCK_BUDGET));
-                    end.before(&markup(&source, &lines), ContentType::Html);
-                    state.blocks += 1;
-                }
+                let source = html_escape::decode_html_entities(&block.source);
+                let deadline = Deadline::after(BLOCK_BUDGET);
+                let html = match block.kind {
+                    Kind::Console => console::markup(&source, deadline),
+                    Kind::Code(syntax) => {
+                        markup(&source, &illumine::highlight(&syntax, &source, deadline))
+                    }
+                    Kind::Unknown => {
+                        end.before(&block.source, ContentType::Html);
+                        state.unsupported.insert(block.language);
+                        return Ok(());
+                    }
+                };
+                end.before(&html, ContentType::Html);
+                state.blocks += 1;
                 Ok(())
             });
             code.on_end_tag(on_end)?;
             Ok(())
         }))
-        // Nested markup goes, and its text joins the block's source.
+        // Nested markup goes, and its text joins the block's source; in a shell session, an SGR
+        // marker becomes its escape sequence again.
         .append_element_content_handler(element!(BLOCK_DESCENDANT, |inner| {
+            if let Some(block) = state.borrow_mut().open.as_mut()
+                && matches!(block.kind, Kind::Console)
+                && let Some(sequence) = inner
+                    .get_attribute("data-sgr")
+                    .and_then(|parameters| console::sgr_sequence(&parameters))
+            {
+                block.source.push_str(&sequence);
+            }
             inner.remove_and_keep_content();
             Ok(())
         }))
@@ -191,7 +236,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
 
 /// `text` escaped, every byte of it, with the runs of `lines`, one entry per line as
 /// [`illumine::highlight`] gives them, wrapped in spans of their tones' classes.
-fn markup(text: &str, lines: &[Vec<Span>]) -> String {
+pub fn markup(text: &str, lines: &[Vec<Span>]) -> String {
     let mut html = String::with_capacity(text.len() * 2);
     for (number, line) in text.split_inclusive('\n').enumerate() {
         let mut at = 0;
@@ -217,7 +262,7 @@ fn markup(text: &str, lines: &[Vec<Span>]) -> String {
 }
 
 /// Appends `text` to `html`, its markup characters and quotes escaped.
-fn escape(html: &mut String, text: &str) {
+pub fn escape(html: &mut String, text: &str) {
     for letter in text.chars() {
         match letter {
             '&' => html.push_str("&amp;"),
@@ -385,6 +430,55 @@ mod tests {
         Ok(())
     }
 
+    /// A shell session's SGR markers, as hugo-recto writes them, style its output again, its
+    /// command is Bash, no escape byte or marker is left, and a second run leaves the marked
+    /// block as it is.
+    #[gtest]
+    fn highlights_a_shell_session_once() -> eyre::Result<()> {
+        let html = indoc! {r#"
+            <pre><code class="language-console" data-lang="console">$ cargo build
+            <span data-sgr="1;33"></span>warning<span data-sgr="0"></span>: unused &amp; <span data-sgr="38;5;10"></span>ok<span data-sgr="0"></span>
+            <span data-sgr="?25"></span>plain</code></pre>"#};
+        let once = highlight_page(html)?;
+        let twice = highlight_page(&once.html)?;
+
+        expect_that!(once.blocks, eq(1));
+        expect_that!(
+            once.html,
+            eq(indoc! {r#"
+                <pre><code class="language-console" data-lang="console" data-illumine=""><span class="hl-punctuation">$</span> <span class="hl-function">cargo</span> <span class="hl-parameter">build</span>
+                <span class="hl-ansi-bold" style="color: var(--ansi-3)">warning</span>: unused &amp; <span style="color: var(--ansi-10)">ok</span>
+                plain</code></pre>"#})
+        );
+        expect_that!(twice.html, eq(&once.html));
+        expect_that!(twice.blocks, eq(0));
+        Ok(())
+    }
+
+    /// A block a run marked keeps its markup, and an SGR marker outside a shell session goes
+    /// with the rest of a block's markup.
+    #[gtest]
+    fn leaves_marked_blocks_alone() -> eyre::Result<()> {
+        let marked = r#"<pre><code class="language-rust" data-illumine=""><span class="mine">fn</span> a() {}</code></pre>"#;
+        let page = highlight_page(marked)?;
+        expect_that!(page.html, eq(marked));
+        expect_that!(page.blocks, eq(0));
+
+        // A C1 control written as an entity is decoded before the session is read, so it goes
+        // too.
+        let c1 = r#"<pre><code class="language-console">a&#x9b;31mb&#x85;c</code></pre>"#;
+        let page = highlight_page(c1)?;
+        expect_that!(page.html, contains_substring(">a31mbc</code>"));
+
+        let toml =
+            r#"<pre><code class="language-toml"><span data-sgr="31"></span>a = 1</code></pre>"#;
+        let page = highlight_page(toml)?;
+        expect_that!(page.html, not(contains_substring("data-sgr")));
+        expect_that!(page.html, not(contains_substring("\x1b")));
+        expect_that!(page.html, contains_substring(r#"data-illumine="""#));
+        Ok(())
+    }
+
     /// Text outside code blocks, and inline code, is not touched.
     #[gtest]
     fn ignores_everything_else() -> eyre::Result<()> {
@@ -406,7 +500,7 @@ mod tests {
 
         let inner = page
             .html
-            .strip_prefix(r#"<pre><code class="language-rust">"#)
+            .strip_prefix(r#"<pre><code class="language-rust" data-illumine="">"#)
             .and_then(|rest| rest.strip_suffix("</code></pre>"))
             .unwrap_or_default();
         let mut text = String::new();
