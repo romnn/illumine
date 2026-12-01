@@ -7,15 +7,24 @@
 //! `hl-prompt`.
 //! Every other line is output: its text, styled by the SGR escapes in it as a terminal styles it,
 //! in `hl-ansi-*` classes (see [`Style`]).
-//! Every escape sequence is taken out of the text, so none reaches the page.
+//! Every escape sequence is taken out of the text first, so none reaches the page, and the lines,
+//! prompts and continuations are those of the text a terminal shows.
+
+use std::ops::RangeInclusive;
 
 use illumine::{Deadline, TERMINAL_COLORS};
 
 use crate::page::{CLASS_PREFIX, escape, markup as highlighted};
 
 /// The names a block gives a shell session: GitHub's for its `ShellSession` language, from
-/// Linguist, and `shell-session`.
-const NAMES: &[&str] = &["console", "shellsession", "sh-session", "shell-session"];
+/// Linguist, and Chroma's for its Bash Session lexer, the one-word spellings of `bash session`.
+const NAMES: &[&str] = &[
+    "console",
+    "shellsession",
+    "sh-session",
+    "shell-session",
+    "bash-session",
+];
 
 /// The class of the prompt marker, after [`CLASS_PREFIX`].
 pub const PROMPT: &str = "prompt";
@@ -26,9 +35,6 @@ pub const ANSI: &str = "ansi-";
 /// The escape character that starts every terminal escape sequence.
 const ESC: char = '\x1b';
 
-/// The SGR sequence that resets every style.
-pub const RESET: &str = "\x1b[0m";
-
 /// Whether a block's language names a shell session.
 pub fn is_session(language: &str) -> bool {
     NAMES.iter().any(|name| name.eq_ignore_ascii_case(language))
@@ -38,91 +44,43 @@ pub fn is_session(language: &str) -> bool {
 /// escaped, its commands highlighted until `deadline`.
 pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
     let bash = illumine::resolve_token("bash");
+    let command_html =
+        |command: &str| highlighted(command, &illumine::highlight(&bash, command, deadline));
     let mut html = String::with_capacity(source.len() * 2);
-    // The style carries over from line to line, as a terminal's does.
-    let mut style = Style::default();
     // The text of the command so far, without its prompt, while it continues onto the next line.
     let mut command: Option<String> = None;
-    for line in source.split_inclusive('\n') {
-        let body = line.trim_end_matches(['\n', '\r']);
-        let end = line.get(body.len()..).unwrap_or_default();
-        let runs = style.read(body);
-        let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+    for line in lines(read(source)) {
+        let text: String = line.runs.iter().map(|run| run.text.as_str()).collect();
         if let Some(command) = command.as_mut() {
             // A continued command
             command.push_str(&text);
-            command.push_str(end);
+            command.push_str(line.end);
         } else if let Some(rest) = text.strip_prefix("$ ") {
             // A new command
             html.push_str(r#"<span class=""#);
             html.push_str(CLASS_PREFIX);
             html.push_str(PROMPT);
             html.push_str(r#"">$</span> "#);
-            command = Some(format!("{rest}{end}"));
+            command = Some(format!("{rest}{end}", end = line.end));
         } else {
             // Output
-            for run in &runs {
+            for run in &line.runs {
                 run.write(&mut html);
             }
-            escape(&mut html, end);
+            html.push_str(line.end);
             continue;
         }
         if !text.ends_with('\\')
             && let Some(command) = command.take()
         {
-            html.push_str(&highlighted(
-                &command,
-                &illumine::highlight(&bash, &command, deadline),
-            ));
+            html.push_str(&command_html(&command));
         }
     }
     // A last command line that ends in `\`
     if let Some(command) = command {
-        html.push_str(&highlighted(
-            &command,
-            &illumine::highlight(&bash, &command, deadline),
-        ));
+        html.push_str(&command_html(&command));
     }
     html
-}
-
-/// The SGR sequence that selects the style of the classes of an output span [`markup`] wrote,
-/// such as `\x1b[1;31m` for `hl-ansi-bold hl-ansi-red`, or `None` when they name no style.
-pub fn sgr(classes: &str) -> Option<String> {
-    let color = |name: &str| TERMINAL_COLORS.iter().position(|color| *color == name);
-    let codes: Vec<String> = classes
-        .split_whitespace()
-        .filter_map(|class| class.strip_prefix(CLASS_PREFIX)?.strip_prefix(ANSI))
-        .filter_map(|name| {
-            let code = match name {
-                "bold" => 1,
-                "dim" => 2,
-                "italic" => 3,
-                "underline" => 4,
-                _ => match name.strip_prefix("bg-") {
-                    Some(background) => background_code(color(background)?),
-                    None => foreground_code(color(name)?),
-                },
-            };
-            Some(code.to_string())
-        })
-        .collect();
-    (!codes.is_empty()).then(|| format!("\x1b[{}m", codes.join(";")))
-}
-
-/// The SGR code of the text color at `index` in [`TERMINAL_COLORS`]: 30 to 37, then 90 to 97.
-fn foreground_code(index: usize) -> usize {
-    if index < 8 {
-        30 + index
-    } else {
-        90 + index - 8
-    }
-}
-
-/// The SGR code of the background color at `index` in [`TERMINAL_COLORS`]: 40 to 47, then 100
-/// to 107.
-fn background_code(index: usize) -> usize {
-    foreground_code(index) + 10
 }
 
 /// The text style the SGR escapes select, as far as a page can draw it: the text's weight, slant
@@ -145,89 +103,201 @@ struct Style {
     background: Option<usize>,
 }
 
-/// A stretch of a line's text, without escapes, in one style.
+/// A stretch of text, without escapes, in one style.
 #[derive(Debug, PartialEq, Eq)]
 struct Run {
     text: String,
     style: Style,
 }
 
-impl Style {
-    /// Reads `line`, one line without its line break, into runs of text in their styles, starting
-    /// in this style and applying each SGR sequence in it, and leaves this style as the line ends.
-    ///
-    /// Every escape sequence is taken out of the text, as ECMA-48 delimits it:
-    ///
-    /// - a control sequence, `ESC [`, through its final byte;
-    /// - a control string, such as an OSC 8 hyperlink's `ESC ]`, through its terminator, BEL or
-    ///   `ESC \`, or else the end of the line;
-    /// - any other escape, through its final byte.
-    ///
-    /// A sequence that breaks off ends where it breaks off, and the text after it stays.
-    fn read(&mut self, line: &str) -> Vec<Run> {
-        let mut runs: Vec<Run> = Vec::new();
-        let mut push = |text: &str, style: Style| {
-            if text.is_empty() {
-                return;
-            }
-            match runs.last_mut() {
-                Some(last) if last.style == style => last.text.push_str(text),
-                _ => runs.push(Run {
-                    text: text.to_owned(),
-                    style,
-                }),
-            }
-        };
-        let mut rest = line;
-        while let Some((text, sequence)) = rest.split_once(ESC) {
-            push(text, *self);
-            let length = escape_length(sequence);
-            // An SGR sequence: digits and separators between `[` and `m`, without the private
-            // markers of sequences such as xterm's `ESC [>4;2m`.
-            if let Some(parameters) = sequence
-                .get(..length)
-                .and_then(|sequence| sequence.strip_prefix('['))
-                .and_then(|sequence| sequence.strip_suffix('m'))
-                .filter(|parameters| {
-                    parameters
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b':'))
-                })
-            {
-                self.apply(parameters);
-            }
-            rest = sequence.get(length..).unwrap_or_default();
-        }
-        push(rest, *self);
-        runs
-    }
+/// One line of a session's text, in runs, and its line break, if any.
+struct Line {
+    runs: Vec<Run>,
+    end: &'static str,
+}
 
+/// Reads `source` into runs of text in their styles, applying each SGR sequence in it to the style
+/// of the text after it, from the default style on.
+///
+/// Every escape sequence is taken out of the text:
+///
+/// - a control sequence, `ESC [`, through its parameters and its final byte;
+/// - a control string, OSC `ESC ]`, such as a hyperlink's, or DCS, SOS, PM or APC, through its
+///   terminator `ESC \`, or BEL for an OSC, on any line; one cut short by another ESC, or by none,
+///   ends there or at the end of its line, whichever comes first;
+/// - any other escape, through its final byte.
+///
+/// A sequence broken off by a byte it cannot hold ends there, and that byte is text again.
+fn read(source: &str) -> Vec<Run> {
+    let mut style = Style::default();
+    let mut runs: Vec<Run> = Vec::new();
+    let mut push = |text: &str, style: Style| {
+        if text.is_empty() {
+            return;
+        }
+        match runs.last_mut() {
+            Some(last) if last.style == style => last.text.push_str(text),
+            _ => runs.push(Run {
+                text: text.to_owned(),
+                style,
+            }),
+        }
+    };
+    let mut rest = source;
+    while let Some((text, sequence)) = rest.split_once(ESC) {
+        push(text, style);
+        let length = escape_length(sequence);
+        // An SGR sequence: digits and separators between `[` and `m`, without the private
+        // markers of sequences such as xterm's `ESC [>4;2m`.
+        if let Some(parameters) = sequence
+            .get(..length)
+            .and_then(|sequence| sequence.strip_prefix('['))
+            .and_then(|sequence| sequence.strip_suffix('m'))
+            .filter(|parameters| {
+                parameters
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b':'))
+            })
+        {
+            style.apply(parameters);
+        }
+        rest = sequence.get(length..).unwrap_or_default();
+    }
+    push(rest, style);
+    runs
+}
+
+/// The length of the escape sequence `sequence` starts with, after its ESC; see [`read`].
+fn escape_length(sequence: &str) -> usize {
+    let bytes = sequence.as_bytes();
+    let holds = |at: usize, range: RangeInclusive<u8>| {
+        bytes.get(at).is_some_and(|byte| range.contains(byte))
+    };
+    match bytes.first() {
+        Some(b'[') => {
+            // Parameter bytes, intermediate bytes, then a final byte
+            let mut at = 1;
+            while holds(at, 0x30..=0x3f) {
+                at += 1;
+            }
+            while holds(at, 0x20..=0x2f) {
+                at += 1;
+            }
+            if holds(at, 0x40..=0x7e) {
+                at += 1;
+            }
+            at
+        }
+        Some(&kind @ (b']' | b'P' | b'X' | b'^' | b'_')) => {
+            let body = sequence.get(1..).unwrap_or_default();
+            let ends: &[char] = if kind == b']' { &['\x07', ESC] } else { &[ESC] };
+            let line_end = body.find('\n').unwrap_or(body.len());
+            let length = match body.find(ends) {
+                // The terminator `ESC \`, on any line
+                Some(end) if body.get(end..).is_some_and(|end| end.starts_with("\x1b\\")) => {
+                    end + 2
+                }
+                // An OSC's BEL, on any line
+                Some(end) if body.get(end..).is_some_and(|end| end.starts_with('\x07')) => end + 1,
+                // An ESC that cancels the string and starts the next sequence, within the line
+                Some(end) => end.min(line_end),
+                // No end: through the end of the line
+                None => line_end,
+            };
+            1 + length
+        }
+        Some(_) => {
+            // Intermediate bytes, then a final byte
+            let mut at = 0;
+            while holds(at, 0x20..=0x2f) {
+                at += 1;
+            }
+            if holds(at, 0x30..=0x7e) {
+                at += 1;
+            }
+            at
+        }
+        None => 0,
+    }
+}
+
+/// Cuts `runs` into lines at their line breaks, `\n` or `\r\n`, which leave the runs.
+fn lines(runs: Vec<Run>) -> Vec<Line> {
+    let mut lines = Vec::new();
+    let mut line = Vec::new();
+    for Run { text, style } in runs {
+        for piece in text.split_inclusive('\n') {
+            let Some(piece) = piece.strip_suffix('\n') else {
+                line.push(Run {
+                    text: piece.to_owned(),
+                    style,
+                });
+                continue;
+            };
+            line.push(Run {
+                text: piece.to_owned(),
+                style,
+            });
+            lines.push(end_line(std::mem::take(&mut line), "\n"));
+        }
+    }
+    if !line.is_empty() {
+        lines.push(end_line(line, ""));
+    }
+    lines
+}
+
+/// The line of `runs` that ends in `end`, a `\r` at the end of its text joining the line break.
+fn end_line(mut runs: Vec<Run>, end: &'static str) -> Line {
+    runs.retain(|run| !run.text.is_empty());
+    let carriage_return = end == "\n"
+        && runs.last_mut().is_some_and(|last| {
+            let ends = last.text.ends_with('\r');
+            if ends {
+                last.text.pop();
+            }
+            ends
+        });
+    runs.retain(|run| !run.text.is_empty());
+    Line {
+        runs,
+        end: if carriage_return { "\r\n" } else { end },
+    }
+}
+
+impl Style {
     /// Applies the parameters of one SGR sequence, such as `1;31` of `ESC [1;31m`.
     ///
-    /// An empty parameter is 0, a reset, and one with `:` subparameters is skipped.
+    /// An empty parameter is 0, a reset.
+    /// A color takes its own parameters after it, `38;5;n`, or as subparameters, `38:5:n`.
     fn apply(&mut self, parameters: &str) {
-        let mut codes = parameters
-            .split(';')
-            .map(|code| match code {
-                "" => Some(0),
-                code => code.parse::<usize>().ok(),
-            })
-            .map(|code| code.unwrap_or(usize::MAX));
-        while let Some(code) = codes.next() {
+        let mut parameters = parameters.split(';');
+        while let Some(parameter) = parameters.next() {
+            let mut parts = parameter.split(':').map(number);
+            let code = parts.next().unwrap_or(0);
+            let subparameters = parameter.contains(':');
+            let mut color = |parts: &mut dyn Iterator<Item = usize>| {
+                if subparameters {
+                    extended(parts)
+                } else {
+                    extended(&mut parameters.by_ref().map(number))
+                }
+            };
             match code {
                 0 => *self = Self::default(),
                 1 => self.bold = true,
                 2 => self.dim = true,
                 3 => self.italic = true,
-                4 => self.underline = true,
+                // `4:0` is no underline, and `4:n` an underline of style `n`
+                4 => self.underline = parts.next() != Some(0),
                 22 => (self.bold, self.dim) = (false, false),
                 23 => self.italic = false,
                 24 => self.underline = false,
                 30..=37 => self.foreground = Some(code - 30),
-                38 => self.foreground = extended(&mut codes),
+                38 => self.foreground = color(&mut parts),
                 39 => self.foreground = None,
                 40..=47 => self.background = Some(code - 40),
-                48 => self.background = extended(&mut codes),
+                48 => self.background = color(&mut parts),
                 49 => self.background = None,
                 90..=97 => self.foreground = Some(code - 90 + 8),
                 100..=107 => self.background = Some(code - 100 + 8),
@@ -273,58 +343,27 @@ impl Run {
     }
 }
 
-/// The color the parameters after a 38 or 48 select, taking them from `codes`: `5;n` is the
-/// terminal color `n` for `n` below 16, and every other color, `5;n` above it and `2;r;g;b`
-/// alike, is the default color.
-fn extended(codes: &mut impl Iterator<Item = usize>) -> Option<usize> {
-    match codes.next()? {
-        5 => codes.next().filter(|&index| index < TERMINAL_COLORS.len()),
-        2 => {
-            codes.by_ref().take(3).for_each(drop);
-            None
-        }
-        _ => None,
+/// An SGR parameter's number: 0 when it is empty, and one no code has when it is out of range.
+fn number(parameter: &str) -> usize {
+    match parameter {
+        "" => 0,
+        parameter => parameter.parse().unwrap_or(usize::MAX),
     }
 }
 
-/// The length of the escape sequence `sequence` starts with, after its ESC; see [`Style::read`].
-fn escape_length(sequence: &str) -> usize {
-    let bytes = sequence.as_bytes();
-    // The number of bytes from `from` on that fall in `range`.
-    let count = |from: usize, range: std::ops::RangeInclusive<u8>| {
-        bytes
-            .get(from..)
-            .unwrap_or_default()
-            .iter()
-            .take_while(|&&byte| range.contains(&byte))
-            .count()
-    };
-    // Through a final byte in `finals` at `at`, else up to it.
-    let through = |at: usize, finals: std::ops::RangeInclusive<u8>| {
-        at + usize::from(bytes.get(at).is_some_and(|byte| finals.contains(byte)))
-    };
-    match bytes.first() {
-        // A control sequence: parameter bytes, intermediate bytes and a final byte.
-        Some(b'[') => {
-            let parameters = 1 + count(1, 0x30..=0x3f);
-            through(parameters + count(parameters, 0x20..=0x2f), 0x40..=0x7e)
+/// The color the parameters after a 38 or 48 select, taking them from `parameters`: `5;n` is the
+/// terminal color `n` for `n` below 16, and every other color, `5;n` above it and `2;r;g;b`
+/// alike, is the default color.
+fn extended(parameters: &mut dyn Iterator<Item = usize>) -> Option<usize> {
+    match parameters.next()? {
+        5 => parameters
+            .next()
+            .filter(|&index| index < TERMINAL_COLORS.len()),
+        2 => {
+            parameters.take(3).for_each(drop);
+            None
         }
-        // A control string: OSC, DCS, SOS, PM or APC.
-        Some(b']' | b'P' | b'X' | b'^' | b'_') => {
-            let body = sequence.get(1..).unwrap_or_default();
-            match body.find(['\x07', ESC]) {
-                Some(end) if body.get(end..).is_some_and(|end| end.starts_with('\x07')) => end + 2,
-                Some(end) if body.get(end..).is_some_and(|end| end.starts_with("\x1b\\")) => {
-                    end + 3
-                }
-                // An ESC that is no terminator starts the next sequence.
-                Some(end) => end + 1,
-                None => sequence.len(),
-            }
-        }
-        // Any other escape: intermediate bytes and a final byte.
-        Some(_) => through(count(0, 0x20..=0x2f), 0x30..=0x7e),
-        None => 0,
+        _ => None,
     }
 }
 
@@ -432,7 +471,8 @@ mod tests {
     }
 
     /// The 256 colors below 16 are the terminal's colors; the rest, and truecolor, are the
-    /// default color, and their parameters are not read as attributes of their own.
+    /// default color, and their parameters are not read as attributes of their own; the colon
+    /// form `38:5:n` reads as `38;5;n`.
     #[gtest]
     fn reads_extended_colors() {
         let html = markup(
@@ -443,7 +483,7 @@ mod tests {
         expect_that!(
             html,
             eq(indoc! {r#"
-                <span class="hl-ansi-red">a</span>b<span class="hl-ansi-bold">c</span><span class="hl-ansi-bold hl-ansi-underline hl-ansi-bg-bright-blue">de</span>
+                <span class="hl-ansi-red">a</span>b<span class="hl-ansi-bold">c</span><span class="hl-ansi-bold hl-ansi-underline hl-ansi-bg-bright-blue">d</span><span class="hl-ansi-bold hl-ansi-underline hl-ansi-red hl-ansi-bg-bright-blue">e</span>
             "#})
         );
     }
@@ -472,15 +512,29 @@ mod tests {
         );
     }
 
-    /// The classes of an output span give back the escape that styles it, and other classes
-    /// give none.
+    /// A control string ends at its terminator, on a later line too, so a multiline DCS leaves
+    /// none of its payload, while BEL ends only an OSC.
     #[gtest]
-    fn writes_the_escape_of_a_style_back() {
-        expect_that!(
-            sgr("hl-ansi-bold hl-ansi-bright-red hl-ansi-bg-black"),
-            some(eq("\x1b[1;91;40m"))
+    fn strips_a_control_string_over_lines() {
+        let html = markup(
+            "before\x1bP0pS(E)\r\nP[100,100]V[200,200]\x1b\\after\n\x1bPq\x07still\x1b\\done\n",
+            far(),
         );
-        expect_that!(sgr("hl-prompt"), none());
-        expect_that!(sgr("hl-ansi-purple"), none());
+
+        expect_that!(html, eq("beforeafter\ndone\n"));
+    }
+
+    /// An escape between a command's `\\` and its CRLF line break still continues it.
+    #[gtest]
+    fn continues_a_command_across_an_escape_before_its_line_break() {
+        let html = markup("$ ls \\\r\x1b[0m\n  -l\r\nout\r\n", far());
+
+        // Every line break stays a CRLF.
+        let expected = indoc! {r#"
+            <span class="hl-prompt">$</span> <span class="hl-function">ls</span> \
+              <span class="hl-parameter">-l</span>
+            out
+        "#};
+        expect_that!(html, eq(&expected.replace('\n', "\r\n")));
     }
 }

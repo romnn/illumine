@@ -11,6 +11,8 @@
 //!
 //! Markup already inside a block, such as the spans of a generator's own highlighter, is
 //! replaced, so rewriting twice gives the same page as rewriting once.
+//! A shell session's code element is marked with `data-illumine` instead, because its output's
+//! styles live only in the markup a run wrote, and a marked one is left as it is.
 //! A block whose language neither tier knows keeps its exact text.
 
 use std::cell::RefCell;
@@ -31,6 +33,9 @@ const BLOCK: &str = r#"pre > code[class*="language-"]"#;
 
 /// Selects every element nested inside a code block.
 const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"] *"#;
+
+/// The attribute that marks the code element of a shell session a run has highlighted.
+const RENDERED: &str = "data-illumine";
 
 /// The prefix of a token's class, before its tone's key.
 pub const CLASS_PREFIX: &str = "hl-";
@@ -117,15 +122,6 @@ struct PageState {
     unsupported: BTreeSet<String>,
 }
 
-impl PageState {
-    /// The open block, when it is a shell session.
-    fn as_mut_session(&mut self) -> Option<&mut OpenBlock> {
-        self.open
-            .as_mut()
-            .filter(|block| console::is_session(&block.language))
-    }
-}
-
 /// Highlights every code block of one HTML page.
 ///
 /// # Errors
@@ -146,6 +142,14 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 // The selector also matches a class such as `xlanguage-`.
                 return Ok(());
             };
+            if console::is_session(&language) {
+                // A session keeps its output's styles only in the markup a run wrote, so a later
+                // run leaves the block it marked as it is.
+                if code.get_attribute(RENDERED).is_some() {
+                    return Ok(());
+                }
+                code.set_attribute(RENDERED, "")?;
+            }
             state.borrow_mut().open = Some(OpenBlock {
                 language,
                 source: String::new(),
@@ -158,10 +162,9 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 let Some(block) = state.open.take() else {
                     return Ok(());
                 };
-                let source = html_escape::decode_html_entities(&block.source);
                 let deadline = Deadline::after(BLOCK_BUDGET);
                 let html = if console::is_session(&block.language) {
-                    console::markup(&source, deadline)
+                    console::markup(&html_escape::decode_html_entities(&block.source), deadline)
                 } else {
                     let syntax = illumine::resolve_token(&block.language);
                     if syntax == Syntax::Plain {
@@ -169,6 +172,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                         state.unsupported.insert(block.language);
                         return Ok(());
                     }
+                    let source = html_escape::decode_html_entities(&block.source);
                     markup(&source, &illumine::highlight(&syntax, &source, deadline))
                 };
                 end.before(&html, ContentType::Html);
@@ -179,29 +183,10 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
             Ok(())
         }))
         // Nested markup goes, and its text joins the block's source.
-        // A shell session's output spans, from an earlier run, turn back into the escapes they
-        // were written from, so the second run keeps their styles.
         .append_element_content_handler(element!(BLOCK_DESCENDANT, |inner| {
-            inner.remove_and_keep_content();
-            let mut open = state.borrow_mut();
-            let Some(block) = open.as_mut_session() else {
-                return Ok(());
-            };
-            let Some(sgr) = inner
-                .get_attribute("class")
-                .and_then(|class| console::sgr(&class))
-            else {
-                return Ok(());
-            };
-            block.source.push_str(&sgr);
-            let state = Rc::clone(&state);
-            let on_end: EndTagHandler<'static> = Box::new(move |_| {
-                if let Some(block) = state.borrow_mut().as_mut_session() {
-                    block.source.push_str(console::RESET);
-                }
-                Ok(())
-            });
-            inner.on_end_tag(on_end)?;
+            if state.borrow().open.is_some() {
+                inner.remove_and_keep_content();
+            }
             Ok(())
         }))
         .append_element_content_handler(text!(BLOCK, |chunk| {
@@ -425,7 +410,13 @@ mod tests {
     /// escape byte, and a second run gives the same page.
     #[gtest]
     fn highlights_a_shell_session_once() -> eyre::Result<()> {
-        for name in ["console", "shell-session", "sh-session", "shellsession"] {
+        for name in [
+            "console",
+            "shell-session",
+            "sh-session",
+            "shellsession",
+            "bash-session",
+        ] {
             let html = format!(
                 "<pre><code class=\"language-{name}\">\x1b[1;32m$\x1b[0m cargo build\n\
                  \x1b[33mwarning\x1b[0m: unused &amp; \x1b[1mbold\x1b[22m\n\
@@ -446,7 +437,7 @@ mod tests {
             expect_that!(
                 once.html,
                 starts_with(format!(
-                    r#"<pre><code class="language-{name}"><span class="hl-prompt">$</span> <span class="hl-function">cargo</span>"#
+                    r#"<pre><code class="language-{name}" data-illumine=""><span class="hl-prompt">$</span> <span class="hl-function">cargo</span>"#
                 )),
                 "{name}"
             );

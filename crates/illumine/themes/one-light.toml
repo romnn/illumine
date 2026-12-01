@@ -39,9 +39,10 @@ quote = "#cb7701"
 inserted = "#50a14f"
 deleted = "#e45649"
 
-# The terminal colors onedark.nvim gives its light style: Atom's hues, on its own black.
+# Atom's hues in the terminal roles onedark.nvim's light style gives them, with Atom's darkest
+# text as black.
 [terminal]
-black = "#101012"
+black = "#383a42"
 red = "#e45649"
 green = "#50a14f"
 yellow = "#986801"

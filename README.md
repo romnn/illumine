@@ -154,7 +154,7 @@ that writes it into a `console` block, `layouts/_shortcodes/terminal.html`:
 
 ```go-html-template
 {{- $text := (resources.Get (printf "terminals/%s" (.Get 0))).Content | strings.TrimRight "\n" }}
-{{- printf "````console\n%s\n````" $text }}
+{{- printf "````console\n%s\n````" $text | safeHTML }}
 ```
 
 A page calls it as `{{% terminal "show.ansi" %}}`, and a captured file holds its own prompt

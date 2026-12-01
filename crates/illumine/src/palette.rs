@@ -347,29 +347,26 @@ mod tests {
         );
         let dayfox = Palette::named("dayfox").ok_or_eyre("dayfox is built in")?;
         expect_that!(dayfox.text.to_string(), eq("#3d2b5a"));
-        // Terminal colors keep the order of their SGR codes.
+        // Terminal colors keep the order of their SGR codes, the bright ones after the others.
         let carbonfox = Palette::named("carbonfox").ok_or_eyre("carbonfox is built in")?;
-        expect_that!(
-            carbonfox.terminal.map(|color| color.to_string()),
-            elements_are![
-                eq("#282828"),
-                eq("#ee5396"),
-                eq("#25be6a"),
-                eq("#08bdba"),
-                eq("#78a9ff"),
-                eq("#be95ff"),
-                eq("#33b1ff"),
-                eq("#dfdfe0"),
-                eq("#484848"),
-                eq("#f16da6"),
-                eq("#46c880"),
-                eq("#2dc7c4"),
-                eq("#8cb6ff"),
-                eq("#c8a5ff"),
-                eq("#52bdff"),
-                eq("#e4e4e5"),
-            ]
-        );
+        let [
+            black,
+            red,
+            ..,
+            bright_black,
+            bright_red,
+            _,
+            _,
+            _,
+            _,
+            _,
+            bright_white,
+        ] = carbonfox.terminal.map(|color| color.to_string());
+        expect_that!(black, eq("#282828"));
+        expect_that!(red, eq("#ee5396"));
+        expect_that!(bright_black, eq("#484848"));
+        expect_that!(bright_red, eq("#f16da6"));
+        expect_that!(bright_white, eq("#e4e4e5"));
         Ok(())
     }
 

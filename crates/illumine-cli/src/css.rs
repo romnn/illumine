@@ -115,7 +115,31 @@ mod tests {
             css,
             contains_substring(".hl-parameter { color: light-dark(#e45649,")
         );
-        expect_that!(css, contains_substring("font-weight: bold; }"));
+        expect_that!(
+            css,
+            contains_substring(
+                ".hl-heading { color: light-dark(#e45649, #e06c75); font-weight: bold; }"
+            )
+        );
+        // Terminal colors color text and backgrounds, in both palettes' terminal colors.
+        expect_that!(
+            css,
+            contains_substring(".hl-ansi-red { color: light-dark(#e45649, #e86671); }")
+        );
+        expect_that!(
+            css,
+            contains_substring(
+                ".hl-ansi-bg-bright-blue { background-color: light-dark(#4078f2, #61afef); }"
+            )
+        );
+        expect_that!(
+            css,
+            contains_substring(".hl-ansi-bold { font-weight: bold; }")
+        );
+        expect_that!(
+            css,
+            contains_substring(".hl-prompt { color: var(--code-faint); }")
+        );
         expect_that!(
             css,
             contains_substring(
