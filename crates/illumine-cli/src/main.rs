@@ -1,6 +1,7 @@
 //! `illumine`: highlights the code blocks of a static site as code-review highlights code, in a
 //! built site, in a live preview, and with the stylesheet that colors them.
 
+mod console;
 mod css;
 mod page;
 mod serve;
@@ -9,7 +10,15 @@ use std::path::PathBuf;
 
 use clap::Parser as _;
 use color_eyre::eyre;
-use illumine::Palette;
+use illumine::{Palette, TerminalTheme};
+
+use crate::css::Pair;
+
+/// The terminal theme of light mode unless `--terminal light=<name>` names another.
+const DEFAULT_TERMINAL_LIGHT: &str = "GitHub Light High Contrast";
+
+/// The terminal theme of dark mode unless `--terminal dark=<name>` names another.
+const DEFAULT_TERMINAL_DARK: &str = "GitHub Dark High Contrast";
 
 // musl's own allocator serializes every allocation and holds on to freed memory.
 #[cfg(target_env = "musl")]
@@ -40,12 +49,18 @@ enum Command {
         #[arg(long)]
         listen: String,
     },
-    /// Prints the stylesheet that colors highlighted code in a light and a dark palette.
+    /// Prints the stylesheet that colors highlighted code in a light and a dark palette, and
+    /// shell sessions' output in a light and a dark terminal theme.
     Css {
         /// The light palette, such as `one-light`.
         light: String,
         /// The dark palette, such as `one-dark`.
         dark: String,
+        /// A terminal theme from Ghostty's collection, by its exact name, for light or dark mode,
+        /// such as `--terminal dark="Catppuccin Mocha"`; by default `GitHub Light High Contrast`
+        /// and `GitHub Dark High Contrast`.
+        #[arg(long = "terminal", value_name = "light|dark=NAME", value_parser = terminal_choice)]
+        terminal: Vec<TerminalChoice>,
     },
 }
 
@@ -69,7 +84,11 @@ fn main() -> eyre::Result<()> {
             println!("highlighting {upstream} on http://{listen}");
             serve::serve(&server, &upstream);
         }
-        Command::Css { light, dark } => {
+        Command::Css {
+            light,
+            dark,
+            terminal,
+        } => {
             let palette = |name: &str| {
                 Palette::named(name).ok_or_else(|| {
                     let names: Vec<&str> = Palette::all()
@@ -82,8 +101,59 @@ fn main() -> eyre::Result<()> {
                     )
                 })
             };
-            print!("{}", css::stylesheet(palette(&light)?, palette(&dark)?));
+            let code = Pair {
+                light: palette(&light)?,
+                dark: palette(&dark)?,
+            };
+            let mut themes = Pair {
+                light: terminal_theme(DEFAULT_TERMINAL_LIGHT)?,
+                dark: terminal_theme(DEFAULT_TERMINAL_DARK)?,
+            };
+            for TerminalChoice { mode, theme } in terminal {
+                match mode {
+                    Mode::Light => themes.light = theme,
+                    Mode::Dark => themes.dark = theme,
+                }
+            }
+            print!("{}", css::stylesheet(code, themes));
         }
     }
     Ok(())
+}
+
+/// Light or dark mode.
+#[derive(Debug, Clone, Copy)]
+enum Mode {
+    Light,
+    Dark,
+}
+
+/// The terminal theme `--terminal` names for one mode.
+#[derive(Debug, Clone)]
+struct TerminalChoice {
+    mode: Mode,
+    theme: &'static TerminalTheme,
+}
+
+/// Parses `--terminal`'s `light=<name>` or `dark=<name>`.
+fn terminal_choice(value: &str) -> eyre::Result<TerminalChoice> {
+    let (mode, name) = value
+        .split_once('=')
+        .ok_or_else(|| eyre::eyre!("{value:?} is not light=<name> or dark=<name>"))?;
+    let mode = match mode {
+        "light" => Mode::Light,
+        "dark" => Mode::Dark,
+        _ => eyre::bail!("{mode:?} is neither light nor dark"),
+    };
+    Ok(TerminalChoice {
+        mode,
+        theme: terminal_theme(name)?,
+    })
+}
+
+/// The terminal theme called `name` in Ghostty's collection.
+fn terminal_theme(name: &str) -> eyre::Result<&'static TerminalTheme> {
+    TerminalTheme::named(name).ok_or_else(|| {
+        eyre::eyre!("no terminal theme is called {name:?}; Ghostty's names are case-sensitive")
+    })
 }

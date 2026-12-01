@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Highlight shell sessions in `console` blocks, and keep the colors of captured terminal output.** Commands are Bash, and the output's ANSI colors take the palette's new terminal colors in light and dark mode.
+- **Highlight shell sessions in `console` blocks, keeping the colors of captured terminal output.** `illumine css --terminal light=<name> --terminal dark=<name>` picks the 16 base colors from Ghostty's themes, GitHub Light and Dark High Contrast by default, and every highlighted block now carries `data-illumine`, which a later run leaves alone.
 
 ## v0.1.2
 

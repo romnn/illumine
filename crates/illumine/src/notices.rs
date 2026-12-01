@@ -2,8 +2,8 @@
 
 use indoc::formatdoc;
 
-use crate::Palette;
 use crate::table::{HELIX, LICENSES, License, QUERIES_LICENSE};
+use crate::{Palette, TerminalTheme};
 
 /// A crate illumine links whose code a binary contains, and its license.
 struct Linked {
@@ -55,7 +55,7 @@ const LINKED: &[Linked] = &[
 /// The notices of everything illumine embeds, as the repository's `THIRD-PARTY-NOTICES` holds
 /// them: Helix's queries and their license, the MPL-2.0, which also covers tree-house; the
 /// tree-sitter runtime and the linked grammar crates; the grammars build.rs compiles; the bat
-/// syntaxes two-face bundles; and where the palettes' colors come from.
+/// syntaxes two-face bundles; where the palettes' colors come from; and the terminal themes.
 ///
 /// A binary that contains illumine ships them, as code-review's release archives do.
 #[must_use]
@@ -153,6 +153,18 @@ pub fn notices() -> String {
             body = license.trim_end(),
         });
     }
+    text.push_str(&formatdoc! {"
+
+        The terminal themes in terminal-themes.txt, which color what a terminal shows, are
+        {source} (https://github.com/mbadolato/iTerm2-Color-Schemes), as Ghostty ships them
+        ({license}):
+
+        {body}
+    ",
+        source = TerminalTheme::SOURCE,
+        license = TerminalTheme::LICENSE,
+        body = TerminalTheme::LICENSE_TEXT.trim_end(),
+    });
     text
 }
 

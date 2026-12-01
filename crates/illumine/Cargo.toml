@@ -13,7 +13,6 @@ publish.workspace = true
 build = "build.rs"
 
 [dependencies]
-anstyle-parse.workspace = true
 indoc.workspace = true
 regex.workspace = true
 ropey.workspace = true

@@ -5,6 +5,8 @@ extend-exclude = [
   "LICENSE-*",
   "THIRD-PARTY-NOTICES",
   "crates/illumine/licenses/**",
+  # Ghostty's theme names, as their authors spell them.
+  "crates/illumine/terminal-themes.txt",
 ]
 
 [default]

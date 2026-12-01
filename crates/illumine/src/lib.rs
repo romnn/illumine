@@ -14,12 +14,9 @@
 //! then bat's.
 //! A document's name for a language, such as a Markdown fence's `py`, resolves as injections
 //! resolve it ([`resolve_token`]).
-//! [`highlight`] then gives each line's runs of [`Style`]s within a [`Deadline`], and a
-//! [`Palette`] colors each tone, and the output of a shell session with its terminal's colors.
-//!
-//! A shell session, a document's `console`, is a language of its own, [`Syntax::Console`]: its
-//! commands are Bash, and its output keeps the styles of the escape sequences a captured terminal
-//! leaves in it, which highlighting takes out of the text.
+//! [`highlight`] then gives each line's runs of [`Tone`]s within a [`Deadline`], and a
+//! [`Palette`] colors each tone.
+//! A [`TerminalTheme`] colors what a terminal shows, such as a shell session's output.
 //!
 //! A template, such as a Helm chart's `templates/deployment.yaml` or `nginx.conf.j2`, is
 //! highlighted by its template language, and its literal text, its [`Data`], as the language of
@@ -50,77 +47,33 @@
 //!
 //! [`notices()`] gives the third-party notices of everything this crate embeds.
 
-use std::borrow::Cow;
 use std::ops::Range;
 
 mod bat;
 mod chezmoi;
-mod console;
 mod deadline;
 mod languages;
 mod notices;
 mod palette;
 mod registry;
 mod table;
+mod terminal;
 mod tones;
 mod tree;
 
 #[cfg(test)]
 mod tests;
 
-pub use console::{TerminalColor, TerminalStyle};
 pub use deadline::Deadline;
 use languages::Languages;
 pub use notices::notices;
-pub use palette::{Color, Palette, TERMINAL_COLORS};
+pub use palette::{Color, Palette};
 use registry::{Engine, Row};
+pub use terminal::TerminalTheme;
 pub use tones::Tone;
 
 /// One highlighted run within a line, in bytes of the line.
-pub type Span = (Range<usize>, Style);
-
-/// How a run of text is drawn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Style {
-    /// As code of this tone, which the palette colors.
-    Tone(Tone),
-    /// As a terminal drew it, in a shell session's output.
-    Terminal(TerminalStyle),
-}
-
-impl Style {
-    /// Whether the run is drawn as plain text, which highlighting leaves out.
-    fn is_plain(self) -> bool {
-        match self {
-            Self::Tone(tone) => tone == Tone::Plain,
-            Self::Terminal(style) => style == TerminalStyle::default(),
-        }
-    }
-}
-
-impl From<Tone> for Style {
-    fn from(tone: Tone) -> Self {
-        Self::Tone(tone)
-    }
-}
-
-impl From<TerminalStyle> for Style {
-    fn from(style: TerminalStyle) -> Self {
-        Self::Terminal(style)
-    }
-}
-
-/// A highlighted text: the text as it shows, and its runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Highlighted<'a> {
-    /// The text the runs are in: the text given, apart from a shell session's, whose escape
-    /// sequences are taken out (see [`Syntax::Console`]).
-    pub text: Cow<'a, str>,
-    /// Each line's runs, in bytes of the line, without line breaks and without plain runs.
-    ///
-    /// There is one entry per line of [`Self::text`], a last line without a line break included.
-    pub lines: Vec<Vec<Span>>,
-}
+pub type Span = (Range<usize>, Tone);
 
 /// What highlights a text.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -140,15 +93,6 @@ pub enum Syntax {
     },
     /// syntect, as the bat syntax of this name, such as `Kotlin`.
     Bat(String),
-    /// A shell session, such as a captured terminal's: a line that starts with `$ ` is a command,
-    /// and so is each line after a command line that ends in `\`; every other line is output.
-    ///
-    /// A command is highlighted as Bash after its `$`, which is punctuation.
-    /// Output takes the styles its SGR escape sequences select, as a terminal draws them (see
-    /// [`TerminalStyle`]).
-    /// Every escape sequence, and every control character but tabs and line breaks, is taken out
-    /// of the text, so none reaches what shows it.
-    Console,
     /// Nothing: the text stays plain.
     Plain,
 }
@@ -214,9 +158,8 @@ pub fn resolve(path: &str, text: &str) -> Resolved {
 }
 
 /// The syntax a document's name for a language selects, such as a Markdown fence's `py` or
-/// `kotlin`, as an injection of that name resolves: `console`, a shell session, then the
-/// registry's row by name, alias or injection regex, in its tier, then bat's syntax by name or
-/// extension.
+/// `kotlin`, as an injection of that name resolves: the registry's row by name, alias or
+/// injection regex, in its tier, then bat's syntax by name or extension.
 ///
 /// A bat-tier row resolves to the bat syntax it names, and a template row to itself, whose own
 /// injections give its text their default language, such as HTML for `jinja`.
@@ -225,11 +168,13 @@ pub fn resolve_token(token: &str) -> Syntax {
     resolve_token_in(Languages::standard(), token)
 }
 
-/// Highlights `text` as `syntax` until `deadline`.
+/// Highlights `text` as `syntax` until `deadline`: each line's runs, in bytes of the line,
+/// without line breaks and without plain runs.
 ///
+/// There is one entry per line, a last line without a line break included.
 /// What is not highlighted when the deadline passes stays plain.
 #[must_use]
-pub fn highlight<'a>(syntax: &Syntax, text: &'a str, deadline: Deadline<'_>) -> Highlighted<'a> {
+pub fn highlight(syntax: &Syntax, text: &str, deadline: Deadline<'_>) -> Vec<Vec<Span>> {
     highlight_in(Languages::standard(), syntax, text, deadline)
 }
 
@@ -485,9 +430,6 @@ fn row_data(languages: &Languages, index: usize) -> Option<Data> {
 
 /// [`resolve_token`] over `languages`.
 fn resolve_token_in(languages: &Languages, token: &str) -> Syntax {
-    if token.trim() == console::NAME {
-        return Syntax::Console;
-    }
     match languages.by_token(token) {
         Some(index) => languages.row(index).map_or(Syntax::Plain, row_syntax),
         None => bat::by_token(token.trim())
@@ -507,74 +449,59 @@ fn row_syntax(row: &Row) -> Syntax {
 }
 
 /// [`highlight`] over `languages`.
-fn highlight_in<'a>(
+fn highlight_in(
     languages: &Languages,
     syntax: &Syntax,
-    text: &'a str,
+    text: &str,
     deadline: Deadline<'_>,
-) -> Highlighted<'a> {
+) -> Vec<Vec<Span>> {
+    let row = |name: &str| {
+        let index = languages.by_name(name)?;
+        Some((index, tree_house::Language::new(u32::try_from(index).ok()?)))
+    };
     let runs = match syntax {
-        Syntax::TreeHouse(name) => tree_language(languages, name)
+        Syntax::TreeHouse(name) => row(name)
             .map_or_default(|(_, language)| tree::highlight(languages, language, text, deadline)),
         // A variant that cannot be built leaves the data to the row's own injections.
-        Syntax::Template { name, data } => {
-            tree_language(languages, name).map_or_default(|(index, language)| {
-                let language = languages.variant(index, data).unwrap_or(language);
-                tree::highlight(languages, language, text, deadline)
-            })
-        }
+        Syntax::Template { name, data } => row(name).map_or_default(|(index, language)| {
+            let language = languages.variant(index, data).unwrap_or(language);
+            tree::highlight(languages, language, text, deadline)
+        }),
         Syntax::Bat(name) => {
             bat::by_name(name).map_or_default(|syntax| bat::highlight(syntax, text, deadline))
         }
-        Syntax::Console => {
-            let console::Session { text, runs } = console::highlight(languages, text, deadline);
-            return Highlighted {
-                lines: into_lines(&text, &runs),
-                text: Cow::Owned(text),
-            };
-        }
         Syntax::Plain => Vec::new(),
     };
-    Highlighted {
-        lines: into_lines(text, &runs),
-        text: Cow::Borrowed(text),
-    }
-}
-
-/// The index of the tree-house-tier row `name` and tree-house's language for it.
-fn tree_language(languages: &Languages, name: &str) -> Option<(usize, tree_house::Language)> {
-    let index = languages.by_name(name)?;
-    Some((index, tree_house::Language::new(u32::try_from(index).ok()?)))
+    into_lines(text, &runs)
 }
 
 /// A highlighted stretch of a whole text, in bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Run {
     range: Range<usize>,
-    style: Style,
+    tone: Tone,
 }
 
-/// Runs in order, adjacent ones of the same style merged and plain ones left out.
+/// Runs in order, adjacent ones of the same tone merged and plain ones left out.
 #[derive(Default)]
 struct Runs {
     runs: Vec<Run>,
 }
 
 impl Runs {
-    /// Adds `range` in `style` after the runs so far.
-    fn push(&mut self, range: Range<usize>, style: impl Into<Style>) {
-        let style = style.into();
-        if style.is_plain() || range.is_empty() {
+    /// Adds `range` in `tone` after the runs so far.
+    fn push(&mut self, range: Range<usize>, tone: Tone) {
+        if tone == Tone::Plain || range.is_empty() {
             return;
         }
         if let Some(last) = self.runs.last_mut()
-            && last.style == style
+            && last.tone == tone
             && last.range.end == range.start
         {
             last.range.end = range.end;
             return;
         }
-        self.runs.push(Run { range, style });
+        self.runs.push(Run { range, tone });
     }
 
     fn into_vec(self) -> Vec<Run> {
@@ -602,7 +529,7 @@ fn into_lines(text: &str, runs: &[Run]) -> Vec<Vec<Span>> {
             .filter_map(|run| {
                 let from = run.range.start.max(start);
                 let to = run.range.end.min(end);
-                (from < to).then(|| (from - start..to - start, run.style))
+                (from < to).then(|| (from - start..to - start, run.tone))
             })
             .collect();
         lines.push(spans);

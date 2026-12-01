@@ -36,24 +36,3 @@ list = "#8a3ffc"
 quote = "#0043ce"
 inserted = "#198038"
 deleted = "#da1e28"
-
-# Carbonfox's terminal colors in IBM Carbon's grades: the hue of each of its colors in grade 60,
-# and of each bright one in grade 50, as Dayfox's bright colors are lighter; black and white keep
-# their sides, in grays 90 and 30, and their bright variants in grays 70 and 20.
-[terminal]
-black = "#262626"
-red = "#da1e28"
-green = "#198038"
-yellow = "#007d79"
-blue = "#0f62fe"
-magenta = "#8a3ffc"
-cyan = "#0072c3"
-white = "#c6c6c6"
-bright-black = "#525252"
-bright-red = "#fa4d56"
-bright-green = "#24a148"
-bright-yellow = "#009d9a"
-bright-blue = "#4589ff"
-bright-magenta = "#a56eff"
-bright-cyan = "#1192e8"
-bright-white = "#e0e0e0"

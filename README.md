@@ -112,7 +112,8 @@ A source build needs `git` and a C compiler: it fetches the grammars at the revi
 Each token becomes a `<span class="hl-keyword">`, `hl-string` and so on.
 A block whose language neither the grammars nor [bat's syntaxes](https://github.com/sharkdp/bat)
 know keeps its text, and `illumine build` lists its language as left plain.
-A highlighted block's `<code>` carries `data-illumine`, and a later run leaves it as it is.
+Every block illumine highlights gets `data-illumine` on its `<code>`, and a later run leaves it as
+it is.
 
 ## Live preview
 
@@ -145,9 +146,24 @@ highlighted 2 code blocks in 2 pages
 ```
 
 The output keeps the colors of the ANSI escape sequences in it, so a block can hold a terminal's
-captured output as it is.
-The 16 standard colors take the palette's terminal colors, which follow light and dark mode,
-256-color and truecolor values stay exact, and every escape sequence is taken out of the page.
+captured output, written with its color forced.
+A site generator that must not carry escape bytes in its pages can write each SGR sequence as an
+empty `<span data-sgr="1;31"></span>` instead, as
+[hugo-recto](https://github.com/romnn/hugo-recto)'s `terminal` shortcode does.
+Every escape sequence is taken out of the page.
+
+The 16 base colors are `--ansi-0` to `--ansi-15`, which `illumine css` writes from a light and a
+dark terminal theme of [Ghostty's collection](crates/illumine/terminal-themes.txt), GitHub Light
+High Contrast and GitHub Dark High Contrast unless `--terminal` names others:
+
+```bash
+illumine css github-light github-dark \
+    --terminal light="Catppuccin Latte" --terminal dark="Catppuccin Mocha" > assets/illumine.css
+```
+
+The other 256 colors fall back to xterm's, and truecolor stays as recorded.
+A site changes one color with one line of CSS, such as
+`:root { --ansi-240: light-dark(#d0d7de, #484f58); }`.
 
 ## Palettes
 
