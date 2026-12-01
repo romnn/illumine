@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.2.1
+
 - **Breaking: shell sessions take their colors from `default`, illumine's own terminal theme, unless `--terminal` names others.** Its light variant is Ayu Light with a deeper red and yellow, and its dark variant GitHub Dark High Contrast; `--terminal light="GitHub Light High Contrast"` keeps the old light colors.
 
 ## v0.2.0

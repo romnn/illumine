@@ -520,7 +520,7 @@ checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
 
 [[package]]
 name = "illumine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cc",
  "color-eyre",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "illumine-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anstyle-parse",
  "clap",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "illumine-grammar-sources"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indoc",
  "regex",
