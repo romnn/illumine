@@ -161,7 +161,7 @@ illumine css github-light github-dark \
     --terminal light="Catppuccin Latte" --terminal dark="Catppuccin Mocha" > assets/illumine.css
 ```
 
-The other 256 colors fall back to xterm's, and truecolor stays as recorded.
+The other 240 of the 256 colors fall back to xterm's, and truecolor stays as recorded.
 A session shows what was printed in order, so capture output without progress bars: a line redrawn
 with `\r` shows every frame.
 A site changes one color with one line of CSS, such as

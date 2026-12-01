@@ -9,7 +9,7 @@
 //! the text after them.
 //!
 //! A line of that text that starts with `$ ` is a command, and so is each line after a command
-//! line that ends in `\`.
+//! line that ends in an unescaped `\`.
 //! Its `$` is punctuation, `hl-punctuation`, and the rest is highlighted as a `bash` block is.
 //! Every other line is output: its bold, dim, italic and underlined text takes the classes
 //! `hl-ansi-bold` and so on, and its colors are inline styles, an indexed color `N` as
@@ -60,11 +60,7 @@ pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
             .is_some_and(|line| line.starts_with("$ "))
         {
             // A command, continued through each line after one that ends in `\`
-            while text
-                .get(..line.end)
-                .is_some_and(|text| text.ends_with('\\'))
-                && line.next < text.len()
-            {
+            while text.get(..line.end).is_some_and(continues) && line.next < text.len() {
                 line = line_at(&text, line.next);
             }
             let command = text.get(at + "$ ".len()..line.end).unwrap_or_default();
@@ -83,6 +79,13 @@ pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
         at = line.next;
     }
     html
+}
+
+/// Whether a command line that ends `text` continues on the next line: it ends in a `\` that
+/// is not itself escaped, as Bash reads it.
+fn continues(text: &str) -> bool {
+    let backslashes = text.len() - text.trim_end_matches('\\').len();
+    backslashes % 2 == 1
 }
 
 /// Where a line of a text ends.
@@ -223,6 +226,8 @@ impl TerminalStyle {
                 40..=47 => self.background = indexed(code - 40),
                 48 => self.background = extended(subparameters, &mut params),
                 49 => self.background = None,
+                // An underline color, which a page does not draw, still takes its parameters.
+                58 => _ = extended(subparameters, &mut params),
                 90..=97 => self.foreground = indexed(code - 90 + 8),
                 100..=107 => self.background = indexed(code - 100 + 8),
                 _ => {}
@@ -418,6 +423,10 @@ mod tests {
                 started
             "#})
         );
+
+        // A `\\` at the end is an escaped backslash, which ends the command.
+        let html = markup("$ echo a\\\\\nb\n", far());
+        expect_that!(html, ends_with("\nb\n"));
     }
 
     /// An escape between a command's `\` and its CRLF line break still continues it, and every
@@ -465,7 +474,7 @@ mod tests {
     #[gtest]
     fn reads_extended_colors() {
         let html = markup(
-            "\x1b[38;5;1ma\x1b[38;5;196mb\x1b[38;5;244mc\x1b[38;2;255;3;4md\
+            "\x1b[58;5;3;38;5;1ma\x1b[38;5;196mb\x1b[38;5;244mc\x1b[38;2;255;3;4md\
              \x1b[38:5:21me\x1b[38:2::1:2:3mf\x1b[0;48;5;22mg\n",
             far(),
         );
