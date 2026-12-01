@@ -14,12 +14,6 @@ use illumine::{Palette, TerminalTheme};
 
 use crate::css::Pair;
 
-/// The terminal theme of light mode unless `--terminal light=<name>` names another.
-const DEFAULT_TERMINAL_LIGHT: &str = "GitHub Light High Contrast";
-
-/// The terminal theme of dark mode unless `--terminal dark=<name>` names another.
-const DEFAULT_TERMINAL_DARK: &str = "GitHub Dark High Contrast";
-
 // musl's own allocator serializes every allocation and holds on to freed memory.
 #[cfg(target_env = "musl")]
 #[global_allocator]
@@ -56,9 +50,9 @@ enum Command {
         light: String,
         /// The dark palette, such as `one-dark`.
         dark: String,
-        /// A terminal theme from Ghostty's collection, by its exact name, for light or dark mode,
-        /// such as `--terminal dark="Catppuccin Mocha"`; by default `GitHub Light High Contrast`
-        /// and `GitHub Dark High Contrast`.
+        /// A terminal theme for light or dark mode: `default`, illumine's own, or one from
+        /// Ghostty's collection by its exact name, such as `--terminal dark="Catppuccin Mocha"`;
+        /// by default `default` in both modes.
         #[arg(long = "terminal", value_name = "light|dark=NAME", value_parser = terminal_choice)]
         terminal: Vec<TerminalChoice>,
     },
@@ -106,8 +100,8 @@ fn main() -> eyre::Result<()> {
                 dark: palette(&dark)?,
             };
             let mut themes = Pair {
-                light: terminal_theme(DEFAULT_TERMINAL_LIGHT)?,
-                dark: terminal_theme(DEFAULT_TERMINAL_DARK)?,
+                light: TerminalTheme::default_light(),
+                dark: TerminalTheme::default_dark(),
             };
             for TerminalChoice { mode, theme } in terminal {
                 match mode {
@@ -145,15 +139,34 @@ fn terminal_choice(value: &str) -> eyre::Result<TerminalChoice> {
         "dark" => Mode::Dark,
         _ => eyre::bail!("{mode:?} is neither light nor dark"),
     };
-    Ok(TerminalChoice {
-        mode,
-        theme: terminal_theme(name)?,
-    })
+    let theme = match (name, mode) {
+        (TerminalTheme::DEFAULT, Mode::Light) => TerminalTheme::default_light(),
+        (TerminalTheme::DEFAULT, Mode::Dark) => TerminalTheme::default_dark(),
+        _ => TerminalTheme::named(name).ok_or_else(|| {
+            eyre::eyre!("no terminal theme is called {name:?}; names are case-sensitive, such as `default` and Ghostty's")
+        })?,
+    };
+    Ok(TerminalChoice { mode, theme })
 }
 
-/// The terminal theme called `name` in Ghostty's collection.
-fn terminal_theme(name: &str) -> eyre::Result<&'static TerminalTheme> {
-    TerminalTheme::named(name).ok_or_else(|| {
-        eyre::eyre!("no terminal theme is called {name:?}; Ghostty's names are case-sensitive")
-    })
+#[cfg(test)]
+mod tests {
+    use color_eyre::eyre;
+    use googletest::prelude::*;
+
+    use super::*;
+
+    /// `default` picks the variant of the mode it is given for, and any other name a theme of
+    /// Ghostty's collection, exactly as Ghostty spells it.
+    #[gtest]
+    fn terminal_choice_reads_default_per_mode() -> eyre::Result<()> {
+        let light = terminal_choice("light=default")?;
+        expect_that!(light.theme, eq(TerminalTheme::default_light()));
+        let dark = terminal_choice("dark=default")?;
+        expect_that!(dark.theme, eq(TerminalTheme::default_dark()));
+        let named = terminal_choice("dark=Catppuccin Mocha")?;
+        expect_that!(named.theme.name, eq("Catppuccin Mocha"));
+        expect_that!(terminal_choice("light=Default"), err(anything()));
+        Ok(())
+    }
 }
