@@ -162,6 +162,8 @@ illumine css github-light github-dark \
 ```
 
 The other 256 colors fall back to xterm's, and truecolor stays as recorded.
+A session shows what was printed in order, so capture output without progress bars: a line redrawn
+with `\r` shows every frame.
 A site changes one color with one line of CSS, such as
 `:root { --ansi-240: light-dark(#d0d7de, #484f58); }`.
 

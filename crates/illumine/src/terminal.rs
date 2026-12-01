@@ -18,10 +18,6 @@ static THEMES: LazyLock<Vec<TerminalTheme>> =
 pub struct TerminalTheme {
     /// The name Ghostty gives it, such as `GitHub Dark High Contrast`.
     pub name: &'static str,
-    /// The default text color.
-    pub foreground: Color,
-    /// The background color.
-    pub background: Color,
     /// The 16 base colors: 0 to 7, which SGR 30 to 37 select, and their bright variants 8 to 15,
     /// which SGR 90 to 97 select.
     pub palette: [Color; 16],
@@ -38,12 +34,6 @@ impl TerminalTheme {
     /// The full text of the themes' license.
     pub const LICENSE_TEXT: &str = include_str!("../licenses/terminal-themes.txt");
 
-    /// Every built-in theme.
-    #[must_use]
-    pub fn all() -> &'static [Self] {
-        &THEMES
-    }
-
     /// The built-in theme called `name`, exactly as Ghostty names it.
     #[must_use]
     pub fn named(name: &str) -> Option<&'static Self> {
@@ -52,20 +42,19 @@ impl TerminalTheme {
 }
 
 /// Parses one line of the table: a name, a tab, then 18 `#rrggbb` colors, the foreground, the
-/// background and the 16 base colors; `None` for a comment.
+/// background and the 16 base colors, of which a page needs only the base colors, since a
+/// block's surface keeps the code palette's colors; `None` for a comment.
 fn parse(line: &'static str) -> Option<TerminalTheme> {
     if line.starts_with('#') {
         return None;
     }
     let (name, colors) = line.split_once('\t')?;
     let colors: Vec<Color> = colors.split(' ').map(parse_color).collect::<Option<_>>()?;
-    let [foreground, background, palette @ ..] = colors.as_slice() else {
+    let [_foreground, _background, palette @ ..] = colors.as_slice() else {
         return None;
     };
     Some(TerminalTheme {
         name,
-        foreground: *foreground,
-        background: *background,
         palette: palette.try_into().ok()?,
     })
 }
@@ -81,25 +70,20 @@ mod tests {
     #[gtest]
     fn every_theme_parses() {
         let lines = TABLE.lines().filter(|line| !line.starts_with('#')).count();
-        expect_that!(TerminalTheme::all().len(), eq(lines));
+        expect_that!(THEMES.len(), eq(lines));
         expect_that!(lines, eq(914));
-        let mut names: Vec<&str> = TerminalTheme::all()
-            .iter()
-            .map(|theme| theme.name)
-            .collect();
+        let mut names: Vec<&str> = THEMES.iter().map(|theme| theme.name).collect();
         names.sort_unstable();
         names.dedup();
         expect_that!(names.len(), eq(lines));
     }
 
-    /// A theme's colors keep the order of the table: foreground, background, then the palette
-    /// from black to bright white.
+    /// A theme's base colors keep the order of the table, from black to bright white, after its
+    /// foreground and background.
     #[gtest]
     fn colors_keep_their_order() -> eyre::Result<()> {
         let theme = TerminalTheme::named("GitHub Dark High Contrast")
             .ok_or_eyre("GitHub Dark High Contrast is built in")?;
-        expect_that!(theme.foreground.to_string(), eq("#f0f3f6"));
-        expect_that!(theme.background.to_string(), eq("#0a0c10"));
         expect_that!(
             theme.palette.map(|color| color.to_string()),
             elements_are![

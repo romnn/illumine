@@ -90,7 +90,7 @@ tasks:
             - uv run --script scripts/grammars/sync.py --self-test
 
     third-party:
-        desc: "write THIRD-PARTY-NOTICES again from the grammars, queries, linked crates, bat syntaxes and palettes illumine embeds"
+        desc: "write THIRD-PARTY-NOTICES again from the grammars, queries, linked crates, bat syntaxes, palettes and terminal themes illumine embeds"
         env:
             ILLUMINE_WRITE_THIRD_PARTY: "1"
         cmds:

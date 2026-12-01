@@ -2,7 +2,8 @@
 name = "illumine"
 description = "Highlights code with tree-sitter grammars and Helix's queries for a curated set of languages and bat's syntaxes for the rest"
 # This crate's own code; the grammars it compiles and links, Helix's queries and bat's syntaxes it
-# embeds, and the palettes in `themes/` keep their licenses, which THIRD-PARTY-NOTICES carries.
+# embeds, the palettes in `themes/` and the terminal themes in `terminal-themes.txt` keep their
+# licenses, which THIRD-PARTY-NOTICES carries.
 license.workspace = true
 version.workspace = true
 edition.workspace = true

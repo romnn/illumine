@@ -52,10 +52,6 @@ pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
 
     let bash = illumine::resolve_token("bash");
     let mut html = String::with_capacity(text.len() * 2);
-    let mut output = Output {
-        stretches: &stretches,
-        first: 0,
-    };
     let mut at = 0;
     while at < text.len() {
         let mut line = line_at(&text, at);
@@ -81,7 +77,7 @@ pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
             ));
         } else {
             // Output
-            output.write(&mut html, &text, at..line.end);
+            write_output(&mut html, &text, &stretches, at..line.end);
         }
         escape(&mut html, text.get(line.end..line.next).unwrap_or_default());
         at = line.next;
@@ -176,7 +172,10 @@ impl Screen {
 /// follows them; every other escape sequence and control character leaves nothing behind.
 impl Perform for Screen {
     fn print(&mut self, letter: char) {
-        self.draw(letter);
+        // DEL and the C1 controls, such as an 8-bit CSI, arrive as characters.
+        if !letter.is_control() {
+            self.draw(letter);
+        }
     }
 
     fn execute(&mut self, byte: u8) {
@@ -268,39 +267,24 @@ fn exact(red: u16, green: u16, blue: u16) -> Option<TerminalColor> {
     }))
 }
 
-/// The output lines' stretches, written in order.
-struct Output<'a> {
-    stretches: &'a [Stretch],
-    /// The first stretch that may reach into the next range written.
-    first: usize,
-}
-
-impl Output<'_> {
-    /// Appends the stretches of `text` within `range`, which lies after every range written
-    /// before, to `html`, each escaped and in a span of its style unless it is plain.
-    fn write(&mut self, html: &mut String, text: &str, range: Range<usize>) {
-        while self
-            .stretches
-            .get(self.first)
-            .is_some_and(|stretch| stretch.range.end <= range.start)
-        {
-            self.first += 1;
+/// Appends the part of `text` within `range` to `html`, each of its ordered `stretches` escaped
+/// and in a span of its style unless it is plain.
+fn write_output(html: &mut String, text: &str, stretches: &[Stretch], range: Range<usize>) {
+    let first = stretches.partition_point(|stretch| stretch.range.end <= range.start);
+    for stretch in stretches.get(first..).unwrap_or_default() {
+        if stretch.range.start >= range.end {
+            break;
         }
-        for stretch in self.stretches.get(self.first..).unwrap_or_default() {
-            if stretch.range.start >= range.end {
-                break;
-            }
-            let piece = text
-                .get(stretch.range.start.max(range.start)..stretch.range.end.min(range.end))
-                .unwrap_or_default();
-            if stretch.style == TerminalStyle::default() {
-                escape(html, piece);
-                continue;
-            }
-            open_span(html, stretch.style);
+        let piece = text
+            .get(stretch.range.start.max(range.start)..stretch.range.end.min(range.end))
+            .unwrap_or_default();
+        if stretch.style == TerminalStyle::default() {
             escape(html, piece);
-            html.push_str("</span>");
+            continue;
         }
+        open_span(html, stretch.style);
+        escape(html, piece);
+        html.push_str("</span>");
     }
 }
 
@@ -530,17 +514,31 @@ mod tests {
     /// follows its start, so none reaches a page.
     #[gtest]
     fn leaves_no_control_character() {
+        let leaves_control = |html: &str| {
+            html.chars()
+                .any(|letter| letter.is_control() && !matches!(letter, '\t' | '\n' | '\r'))
+        };
         for start in ["\x1b", "\x1b[", "\x1b[1;", "\x1b]", "\x1bP", "\x1b[38;5;"] {
             for byte in 0..=0x7f_u8 {
                 let source = format!("a{start}{}b\x1b[31mc\n$ x{start}\n", char::from(byte));
                 let html = markup(&source, far());
                 expect_that!(
-                    html.chars()
-                        .any(|letter| letter.is_control() && !matches!(letter, '\t' | '\n' | '\r')),
+                    leaves_control(&html),
                     eq(false),
                     "{source:?} leaves {html:?}"
                 );
             }
+        }
+        // DEL and the C1 controls, such as the 8-bit CSI and OSC, which a terminal does not
+        // draw either
+        for letter in '\u{7f}'..='\u{9f}' {
+            let source = format!("a{letter}31mb\n$ echo {letter}1m\n");
+            let html = markup(&source, far());
+            expect_that!(
+                leaves_control(&html),
+                eq(false),
+                "{source:?} leaves {html:?}"
+            );
         }
     }
 

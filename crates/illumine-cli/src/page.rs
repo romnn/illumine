@@ -464,6 +464,12 @@ mod tests {
         expect_that!(page.html, eq(marked));
         expect_that!(page.blocks, eq(0));
 
+        // A C1 control written as an entity is decoded before the session is read, so it goes
+        // too.
+        let c1 = r#"<pre><code class="language-console">a&#x9b;31mb&#x85;c</code></pre>"#;
+        let page = highlight_page(c1)?;
+        expect_that!(page.html, contains_substring(">a31mbc</code>"));
+
         let toml =
             r#"<pre><code class="language-toml"><span data-sgr="31"></span>a = 1</code></pre>"#;
         let page = highlight_page(toml)?;
