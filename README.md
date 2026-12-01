@@ -153,8 +153,14 @@ empty `<span data-sgr="1;31"></span>` instead, as
 Every escape sequence is taken out of the page.
 
 The 16 base colors are `--ansi-0` to `--ansi-15`, which `illumine css` writes from a light and a
-dark terminal theme of [Ghostty's collection](crates/illumine/terminal-themes.txt), GitHub Light
-High Contrast and GitHub Dark High Contrast unless `--terminal` names others:
+dark terminal theme, `default` unless `--terminal` names others.
+`default` is illumine's own theme; no Ghostty theme has this name. Its light variant is Ayu Light
+with a deeper red and yellow, so errors and warnings stand out on a light code block, and its dark
+variant is GitHub Dark High Contrast.
+[ghost-shot](https://github.com/romnn/ghost-shot) has the same `default`, so a README's
+screenshots match the site's sessions.
+To use other colors, pick any theme of [Ghostty's collection](crates/illumine/terminal-themes.txt)
+by its exact name for either mode:
 
 ```bash
 illumine css github-light github-dark \

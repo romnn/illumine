@@ -38,11 +38,11 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
     let licenses = licenses.join("\n\n");
     let mut css = formatdoc! {"
         /*! Code colors of {light_title} and {dark_title}, from illumine's palettes, and terminal
-           colors of {terminal_light} and {terminal_dark}, from Ghostty's themes; written by
+           colors of {terminal_light_title} and {terminal_dark_title}, from Ghostty's themes; written by
            `illumine css {light_name} {dark_name} --terminal light=\"{terminal_light}\" --terminal dark=\"{terminal_dark}\"`.
            {light_title}: {light_source} ({light_license}).
            {dark_title}: {dark_source} ({dark_license}).
-           {terminal_light} and {terminal_dark}: {terminal_source} ({terminal_license}).
+           {terminal_light_title} and {terminal_dark_title}: {terminal_source} ({terminal_license}).
 
         {licenses}
 
@@ -60,6 +60,8 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
         light_license = light.license,
         dark_source = dark.source,
         dark_license = dark.license,
+        terminal_light_title = terminal.light.title,
+        terminal_dark_title = terminal.dark.title,
         terminal_light = terminal.light.name,
         terminal_dark = terminal.dark.name,
         terminal_source = TerminalTheme::SOURCE,
@@ -110,13 +112,11 @@ mod tests {
     use super::*;
 
     /// The default terminal themes.
-    fn terminal() -> eyre::Result<Pair<&'static TerminalTheme>> {
-        Ok(Pair {
-            light: TerminalTheme::named("GitHub Light High Contrast")
-                .ok_or_eyre("GitHub Light High Contrast is built in")?,
-            dark: TerminalTheme::named("GitHub Dark High Contrast")
-                .ok_or_eyre("GitHub Dark High Contrast is built in")?,
-        })
+    fn terminal() -> Pair<&'static TerminalTheme> {
+        Pair {
+            light: TerminalTheme::default_light(),
+            dark: TerminalTheme::default_dark(),
+        }
     }
 
     /// The stylesheet of the built-in palettes `light` and `dark` and the default terminal
@@ -126,7 +126,7 @@ mod tests {
             light: Palette::named(light).ok_or_eyre("the light palette is built in")?,
             dark: Palette::named(dark).ok_or_eyre("the dark palette is built in")?,
         };
-        Ok(stylesheet(code, terminal()?))
+        Ok(stylesheet(code, terminal()))
     }
 
     /// Every tone but plain gets a rule of both palettes' colors, markup keeps its weight and
@@ -159,11 +159,11 @@ mod tests {
         // The terminal's base colors pair both terminal themes, from black to bright white.
         expect_that!(
             css,
-            contains_substring("  --ansi-0: light-dark(#0e1116, #7a828e);\n")
+            contains_substring("  --ansi-0: light-dark(#000000, #7a828e);\n")
         );
         expect_that!(
             css,
-            contains_substring("  --ansi-15: light-dark(#88929d, #ffffff);\n}")
+            contains_substring("  --ansi-15: light-dark(#d1d1d1, #ffffff);\n}")
         );
         expect_that!(css.matches("  --ansi-").count(), eq(16));
         expect_that!(
@@ -173,7 +173,7 @@ mod tests {
         expect_that!(
             css,
             contains_substring(
-                "GitHub Light High Contrast and GitHub Dark High Contrast: Ghostty's theme collection"
+                "default (Ayu Light with a deeper red and yellow) and default (GitHub Dark High Contrast): Ghostty's theme collection"
             )
         );
         // The stylesheet carries the palettes' notices, in a comment minifiers keep.
@@ -186,7 +186,7 @@ mod tests {
             contains_substring(indoc::indoc! {"
                 One Light: Atom's One Light syntax theme, packages/one-light-syntax/styles/colors.less (MIT, Copyright (c) 2016 GitHub Inc.).
                    One Dark: Atom's One Dark syntax theme, as onedark.nvim and Zed ship it (MIT, Copyright (c) 2016 GitHub Inc.).
-                   GitHub Light High Contrast and GitHub Dark High Contrast: Ghostty's theme collection, iTerm2-Color-Schemes at release-20261116-150709-494b809 (MIT, Copyright (c) 2011 to Present Mark Badolato).
+                   default (Ayu Light with a deeper red and yellow) and default (GitHub Dark High Contrast): Ghostty's theme collection, iTerm2-Color-Schemes at release-20261116-150709-494b809 (MIT, Copyright (c) 2011 to Present Mark Badolato).
 
                 Copyright (c) 2016 GitHub Inc."})
         );
