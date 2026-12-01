@@ -40,6 +40,8 @@ two-face = { version = "0.5.2", default-features = false, features = ["syntect-f
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0.12"
 toml = "1"
+# Reads the escape sequences of a captured terminal's output, as a terminal does.
+anstyle-parse = "1.0.0"
 
 # Grammar sources and the build script.
 # The fetched grammars are compiled by illumine's build.rs with cc.

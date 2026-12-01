@@ -11,6 +11,7 @@ use indoc::{formatdoc, indoc};
 use super::registry::{self, Row};
 use super::*;
 
+mod console;
 mod templates;
 
 /// The tones over the token `marked` names in `text`.
@@ -45,7 +46,10 @@ fn tone_at(syntax: &[Vec<Span>], line: usize, column: usize) -> Tone {
     line_of(syntax, line)
         .iter()
         .find(|(range, _)| range.contains(&column))
-        .map_or(Tone::Plain, |(_, tone)| *tone)
+        .map_or(Tone::Plain, |(_, style)| match style {
+            Style::Tone(tone) => *tone,
+            Style::Terminal(_) => Tone::Plain,
+        })
 }
 
 /// Asserts that `text`, as the file at `path`, resolves to `syntax` and that each marked token
@@ -53,7 +57,7 @@ fn tone_at(syntax: &[Vec<Span>], line: usize, column: usize) -> Tone {
 fn expect_tones(path: &str, text: &str, syntax: &Syntax, expected: &[(&str, Tone)]) {
     let resolved = resolve(path, text);
     assert_eq!(&resolved.syntax, syntax, "{path} resolves");
-    let highlighted = highlight_in(Languages::standard(), &resolved.syntax, text, far());
+    let highlighted = highlight_in(Languages::standard(), &resolved.syntax, text, far()).lines;
     for &(marked, tone) in expected {
         assert_eq!(
             tones_of(&highlighted, text, marked),
@@ -92,6 +96,7 @@ fn analyzed(path: &str, text: &str) -> Vec<Vec<Span>> {
         text,
         far(),
     )
+    .lines
 }
 
 /// Every tree-house-tier row's queries compile against its grammar through
@@ -973,7 +978,7 @@ fn multibyte_text_and_crlf_keep_their_offsets() {
     assert_eq!(syntax.len(), 3);
     assert_eq!(
         line_of(&syntax, 1),
-        &[(0.."// é ünï".len(), Tone::Comment)],
+        &[(0.."// é ünï".len(), Tone::Comment.into())],
         "the comment ends before its \\r"
     );
     let string = "let s = ".len();
@@ -981,7 +986,7 @@ fn multibyte_text_and_crlf_keep_their_offsets() {
         line_of(&syntax, 2)
             .iter()
             .find(|(range, _)| range.start == string),
-        Some(&(string..string + "\"ß\"".len(), Tone::String))
+        Some(&(string..string + "\"ß\"".len(), Tone::String.into()))
     );
 }
 
@@ -1102,10 +1107,10 @@ fn a_demoted_language_stays_highlighted_in_files_and_fences() {
         assert_eq!(resolved.syntax, expected);
         assert_eq!(resolve_in(languages, "Gemfile", file).syntax, expected);
         // The file and the fence both highlight.
-        let highlighted = highlight_in(languages, &resolved.syntax, file, far());
+        let highlighted = highlight_in(languages, &resolved.syntax, file, far()).lines;
         assert_eq!(tone_at(&highlighted, 0, 0), Tone::Keyword, "{expected:?}");
         let markdown = resolve_in(languages, "README.md", fence);
-        let highlighted = highlight_in(languages, &markdown.syntax, fence, far());
+        let highlighted = highlight_in(languages, &markdown.syntax, fence, far()).lines;
         let fenced = indoc! {"
             ```ruby
             ⟨def⟩"};
@@ -1175,7 +1180,7 @@ fn many_fences_highlight() {
         })
         .collect();
     let resolved = resolve("many.md", &text);
-    let syntax = highlight_in(Languages::standard(), &resolved.syntax, &text, far());
+    let syntax = highlight_in(Languages::standard(), &resolved.syntax, &text, far()).lines;
     for (number, line) in text.lines().enumerate() {
         if line.starts_with("val ") || line.starts_with("let ") {
             assert_eq!(tone_at(&syntax, number, 0), Tone::Keyword, "line {number}");
@@ -1226,7 +1231,7 @@ fn a_spent_budget_leaves_the_text_plain() {
         ),
     ] {
         let resolved = resolve_in(languages, path, text);
-        let syntax = highlight_in(languages, &resolved.syntax, text, spent);
+        let syntax = highlight_in(languages, &resolved.syntax, text, spent).lines;
         assert!(
             syntax.iter().all(Vec::is_empty),
             "{path} stays plain: {syntax:?}"
@@ -1324,7 +1329,7 @@ fn a_highlighter_out_of_budget_keeps_only_what_it_finished() {
     let last = &last[0];
     assert_eq!(finished, &full.runs[..finished.len()]);
     let cut = &full.runs[finished.len()];
-    assert_eq!((last.range.start, last.tone), (cut.range.start, cut.tone));
+    assert_eq!((last.range.start, last.style), (cut.range.start, cut.style));
     assert!(last.range.end <= cut.range.end);
 }
 

@@ -112,6 +112,7 @@ A source build needs `git` and a C compiler: it fetches the grammars at the revi
 Each token becomes a `<span class="hl-keyword">`, `hl-string` and so on.
 A block whose language neither the grammars nor [bat's syntaxes](https://github.com/sharkdp/bat)
 know keeps its text, and `illumine build` lists its language as left plain.
+A highlighted block's `<code>` carries `data-illumine`, and a later run leaves it as it is.
 
 ## Live preview
 
@@ -131,6 +132,22 @@ Highlighted with tree-sitter grammars and Helix's queries: Bash, C, C++, CSS, Di
 EJS, ERB, Go, Go templates, Helm, HTML, Java, JavaScript, Jinja, JSON, JSONC, Lua, Make,
 Markdown, PowerShell, Python, Ruby, Rust, TOML, TSX, Twig, TypeScript and YAML.
 Every other language bat has a syntax for is highlighted with that syntax.
+
+## Shell sessions
+
+A `console` block is a shell session.
+A line that starts with `$ ` is a command, highlighted as Bash, and so is each line after one that
+ends in `\`; every other line is output:
+
+```console
+$ illumine build public
+highlighted 2 code blocks in 2 pages
+```
+
+The output keeps the colors of the ANSI escape sequences in it, so a block can hold a terminal's
+captured output as it is.
+The 16 standard colors take the palette's terminal colors, which follow light and dark mode,
+256-color and truecolor values stay exact, and every escape sequence is taken out of the page.
 
 ## Palettes
 

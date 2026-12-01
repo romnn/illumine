@@ -1,9 +1,9 @@
 //! The stylesheet that colors highlighted pages in a light and a dark palette.
 
-use illumine::{Color, Palette, Tone};
+use illumine::{Color, Palette, TERMINAL_COLORS, Tone};
 use indoc::formatdoc;
 
-use crate::page::CLASS_PREFIX;
+use crate::page::{CLASS_PREFIX, TERMINAL_PREFIX};
 
 /// The stylesheet for `light` and `dark`: both palettes' sources and the full text of each
 /// distinct license, in a `/*!` comment, which minifiers such as Hugo's keep, the code's
@@ -12,6 +12,9 @@ use crate::page::CLASS_PREFIX;
 ///
 /// Headings and strong markup are bold and emphasized markup italic, as well as colored, as
 /// code-review draws them.
+///
+/// A shell session's terminal styles take a rule each: the 16 terminal colors of both palettes,
+/// as text and as background colors, then bold, dim, italic and underlined text.
 #[must_use]
 pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
     let pair = |light: Color, dark: Color| format!("light-dark({light}, {dark})");
@@ -62,6 +65,23 @@ pub fn stylesheet(light: &Palette, dark: &Palette) -> String {
             key = tone.key(),
         ))
     }));
+    for ((name, light_color), dark_color) in TERMINAL_COLORS
+        .into_iter()
+        .zip(light.terminal)
+        .zip(dark.terminal)
+    {
+        let color = pair(light_color, dark_color);
+        css.push_str(&formatdoc! {"
+            .{CLASS_PREFIX}{TERMINAL_PREFIX}{name} {{ color: {color}; }}
+            .{CLASS_PREFIX}{TERMINAL_PREFIX}bg-{name} {{ background-color: {color}; }}
+        "});
+    }
+    css.push_str(&formatdoc! {"
+        .{CLASS_PREFIX}{TERMINAL_PREFIX}bold {{ font-weight: bold; }}
+        .{CLASS_PREFIX}{TERMINAL_PREFIX}dim {{ opacity: 0.7; }}
+        .{CLASS_PREFIX}{TERMINAL_PREFIX}italic {{ font-style: italic; }}
+        .{CLASS_PREFIX}{TERMINAL_PREFIX}underline {{ text-decoration: underline; }}
+    "});
     css
 }
 
@@ -92,7 +112,27 @@ mod tests {
             css,
             contains_substring(".hl-parameter { color: light-dark(#e45649,")
         );
-        expect_that!(css, contains_substring("font-weight: bold; }"));
+        expect_that!(
+            css,
+            contains_substring(
+                ".hl-heading { color: light-dark(#e45649, #e06c75); font-weight: bold; }"
+            )
+        );
+        // Terminal colors color text and backgrounds, in both palettes' terminal colors.
+        expect_that!(
+            css,
+            contains_substring(".hl-ansi-red { color: light-dark(#e45649, #e86671); }")
+        );
+        expect_that!(
+            css,
+            contains_substring(
+                ".hl-ansi-bg-bright-blue { background-color: light-dark(#4078f2, #61afef); }"
+            )
+        );
+        expect_that!(
+            css,
+            contains_substring(".hl-ansi-bold { font-weight: bold; }")
+        );
         expect_that!(
             css,
             contains_substring(
@@ -136,7 +176,12 @@ mod tests {
             contains_substring("Copyright (c) 2021 James Simpson")
         );
         expect_that!(mixed, contains_substring("Apache License"));
-        expect_that!(css.matches(".hl-").count(), eq(Tone::ALL.len() - 1));
+        // One rule per tone but plain, two per terminal color and four for the terminal's text
+        // attributes.
+        expect_that!(
+            css.matches(".hl-").count(),
+            eq(Tone::ALL.len() - 1 + 2 * TERMINAL_COLORS.len() + 4)
+        );
         Ok(())
     }
 }

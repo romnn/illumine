@@ -8,9 +8,14 @@
 //! included, escaped again.
 //! Each token becomes `<span class="hl-<tone>">`, where `<tone>` is the key of its
 //! [`illumine::Tone`], such as `hl-keyword` or `hl-string`, which `illumine css` colors.
+//! A shell session's output takes the classes of its terminal style, such as `hl-ansi-bold` and
+//! `hl-ansi-red`, and an exact color as an inline style.
 //!
-//! Markup already inside a block, such as the spans of a generator's own highlighter, is
-//! replaced, so rewriting twice gives the same page as rewriting once.
+//! A highlighted block's code element is marked with `data-illumine`, and a later run leaves a
+//! marked block as it is, since the text it shows may not be the text it was highlighted from,
+//! as a shell session's escape sequences are gone.
+//! Markup inside an unmarked block, such as the spans of a generator's own highlighter, is
+//! replaced.
 //! A block whose language neither tier knows keeps its exact text.
 
 use std::cell::RefCell;
@@ -19,19 +24,26 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use illumine::{Deadline, Span, Syntax};
+use illumine::{Deadline, Span, Style, Syntax, TERMINAL_COLORS, TerminalColor, TerminalStyle};
 use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
 use lol_html::{EndTagHandler, RewriteStrSettings, element, text};
 
-/// Selects the code element of a fenced code block.
-const BLOCK: &str = r#"pre > code[class*="language-"]"#;
+/// Selects the code element of a fenced code block no run has highlighted yet.
+const BLOCK: &str = r#"pre > code[class*="language-"]:not([data-illumine])"#;
 
-/// Selects every element nested inside a code block.
-const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"] *"#;
+/// Selects every element nested inside such a code block.
+const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"]:not([data-illumine]) *"#;
+
+/// The attribute that marks the code element of a highlighted block; [`BLOCK`] leaves it out.
+const HIGHLIGHTED: &str = "data-illumine";
 
 /// The prefix of a token's class, before its tone's key.
 pub const CLASS_PREFIX: &str = "hl-";
+
+/// The prefix of a terminal style's class after [`CLASS_PREFIX`], before its attribute or
+/// color, such as `bold` or `bg-red`.
+pub const TERMINAL_PREFIX: &str = "ansi-";
 
 /// How long one block's highlighting may take; what is not highlighted by then stays plain.
 ///
@@ -104,6 +116,7 @@ pub struct Report {
 /// The block whose end tag the rewriter has not reached yet.
 struct OpenBlock {
     language: String,
+    syntax: Syntax,
     /// The block's text as it appears in the page, still escaped.
     source: String,
 }
@@ -135,8 +148,13 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 // The selector also matches a class such as `xlanguage-`.
                 return Ok(());
             };
+            let syntax = illumine::resolve_token(&language);
+            if syntax != Syntax::Plain {
+                code.set_attribute(HIGHLIGHTED, "")?;
+            }
             state.borrow_mut().open = Some(OpenBlock {
                 language,
+                syntax,
                 source: String::new(),
             });
 
@@ -147,15 +165,17 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 let Some(block) = state.open.take() else {
                     return Ok(());
                 };
-                let syntax = illumine::resolve_token(&block.language);
-                if syntax == Syntax::Plain {
+                if block.syntax == Syntax::Plain {
                     end.before(&block.source, ContentType::Html);
                     state.unsupported.insert(block.language);
                 } else {
                     let source = html_escape::decode_html_entities(&block.source);
-                    let lines =
-                        illumine::highlight(&syntax, &source, Deadline::after(BLOCK_BUDGET));
-                    end.before(&markup(&source, &lines), ContentType::Html);
+                    let highlighted =
+                        illumine::highlight(&block.syntax, &source, Deadline::after(BLOCK_BUDGET));
+                    end.before(
+                        &markup(&highlighted.text, &highlighted.lines),
+                        ContentType::Html,
+                    );
                     state.blocks += 1;
                 }
                 Ok(())
@@ -190,12 +210,12 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
 }
 
 /// `text` escaped, every byte of it, with the runs of `lines`, one entry per line as
-/// [`illumine::highlight`] gives them, wrapped in spans of their tones' classes.
+/// [`illumine::highlight`] gives them, wrapped in spans of their styles.
 fn markup(text: &str, lines: &[Vec<Span>]) -> String {
     let mut html = String::with_capacity(text.len() * 2);
     for (number, line) in text.split_inclusive('\n').enumerate() {
         let mut at = 0;
-        for (range, tone) in lines.get(number).into_iter().flatten() {
+        for (range, style) in lines.get(number).into_iter().flatten() {
             // Runs are ordered, end within the line and fall on character boundaries; one that
             // does not leaves the rest of the line plain rather than out of order.
             let (Some(before), Some(token)) = (line.get(at..range.start), line.get(range.clone()))
@@ -203,10 +223,7 @@ fn markup(text: &str, lines: &[Vec<Span>]) -> String {
                 break;
             };
             escape(&mut html, before);
-            html.push_str(r#"<span class=""#);
-            html.push_str(CLASS_PREFIX);
-            html.push_str(tone.key());
-            html.push_str(r#"">"#);
+            open_span(&mut html, *style);
             escape(&mut html, token);
             html.push_str("</span>");
             at = range.end;
@@ -214,6 +231,67 @@ fn markup(text: &str, lines: &[Vec<Span>]) -> String {
         escape(&mut html, line.get(at..).unwrap_or_default());
     }
     html
+}
+
+/// Appends the start tag of a span in `style` to `html`: a tone's class, or a terminal style's
+/// classes for its attributes and standard colors, and an inline style for its exact colors.
+fn open_span(html: &mut String, style: Style) {
+    let style = match style {
+        Style::Tone(tone) => {
+            html.push_str(r#"<span class=""#);
+            html.push_str(CLASS_PREFIX);
+            html.push_str(tone.key());
+            html.push_str(r#"">"#);
+            return;
+        }
+        Style::Terminal(style) => style,
+    };
+    let TerminalStyle {
+        foreground,
+        background,
+        bold,
+        dim,
+        italic,
+        underline,
+    } = style;
+    let mut classes = Vec::new();
+    let mut inline = Vec::new();
+    let attributes = [
+        (bold, "bold"),
+        (dim, "dim"),
+        (italic, "italic"),
+        (underline, "underline"),
+    ];
+    for (_, name) in attributes.into_iter().filter(|&(set, _)| set) {
+        classes.push(format!("{CLASS_PREFIX}{TERMINAL_PREFIX}{name}"));
+    }
+    let colors = [
+        (foreground, "", "color"),
+        (background, "bg-", "background-color"),
+    ];
+    for (color, class, property) in colors {
+        match color {
+            Some(TerminalColor::Standard(index)) => {
+                if let Some(name) = TERMINAL_COLORS.get(usize::from(index)) {
+                    classes.push(format!("{CLASS_PREFIX}{TERMINAL_PREFIX}{class}{name}"));
+                }
+            }
+            Some(TerminalColor::Exact(color)) => inline.push(format!("{property}: {color}")),
+            None => {}
+        }
+    }
+    html.push_str("<span");
+    if !classes.is_empty() {
+        html.push_str(r#" class=""#);
+        html.push_str(&classes.join(" "));
+        html.push('"');
+    }
+    if !inline.is_empty() {
+        html.push_str(r#" style=""#);
+        html.push_str(&inline.join("; "));
+        html.push('"');
+    }
+    html.push('>');
 }
 
 /// Appends `text` to `html`, its markup characters and quotes escaped.
@@ -385,6 +463,42 @@ mod tests {
         Ok(())
     }
 
+    /// A shell session keeps the styles of its captured output and no escape byte: its standard
+    /// colors and attributes as classes, an exact color inline, its command highlighted as
+    /// Bash; a second run leaves the marked block as it is.
+    #[gtest]
+    fn highlights_a_shell_session_once() -> eyre::Result<()> {
+        let html = indoc! {"
+            <pre><code class=\"language-console\">$ cargo build
+            \x1b[1;33mwarning\x1b[0m: unused &amp; \x1b[38;5;196;4mred\x1b[0m
+            plain</code></pre>"};
+        let once = highlight_page(html)?;
+        let twice = highlight_page(&once.html)?;
+
+        expect_that!(once.blocks, eq(1));
+        expect_that!(
+            once.html,
+            eq(indoc! {r#"
+                <pre><code class="language-console" data-illumine=""><span class="hl-punctuation">$</span> <span class="hl-function">cargo</span> <span class="hl-parameter">build</span>
+                <span class="hl-ansi-bold hl-ansi-yellow">warning</span>: unused &amp; <span class="hl-ansi-underline" style="color: #ff0000">red</span>
+                plain</code></pre>"#})
+        );
+        expect_that!(twice.html, eq(&once.html));
+        expect_that!(twice.blocks, eq(0));
+        Ok(())
+    }
+
+    /// A marked block keeps its markup, while an unmarked block's markup is replaced.
+    #[gtest]
+    fn leaves_marked_blocks_alone() -> eyre::Result<()> {
+        let marked = r#"<pre><code class="language-rust" data-illumine=""><span class="mine">fn</span> a() {}</code></pre>"#;
+        let page = highlight_page(marked)?;
+
+        expect_that!(page.html, eq(marked));
+        expect_that!(page.blocks, eq(0));
+        Ok(())
+    }
+
     /// Text outside code blocks, and inline code, is not touched.
     #[gtest]
     fn ignores_everything_else() -> eyre::Result<()> {
@@ -406,7 +520,7 @@ mod tests {
 
         let inner = page
             .html
-            .strip_prefix(r#"<pre><code class="language-rust">"#)
+            .strip_prefix(r#"<pre><code class="language-rust" data-illumine="">"#)
             .and_then(|rest| rest.strip_suffix("</code></pre>"))
             .unwrap_or_default();
         let mut text = String::new();

@@ -261,7 +261,7 @@ impl<'a> Joined<'a> {
                     mapped.push(Run {
                         range: piece.host.start + (start - piece.joined)
                             ..piece.host.start + (end - piece.joined),
-                        tone: run.tone,
+                        style: run.style,
                     });
                 }
             }
@@ -298,7 +298,7 @@ pub(super) fn overlay(
             if hole.start > rest.start {
                 kept.push(Run {
                     range: rest.start..hole.start,
-                    tone: run.tone,
+                    style: run.style,
                 });
             }
             rest.start = rest.start.max(hole.end);
@@ -309,7 +309,7 @@ pub(super) fn overlay(
         if rest.start < rest.end {
             kept.push(Run {
                 range: rest,
-                tone: run.tone,
+                style: run.style,
             });
         }
     }
@@ -358,7 +358,7 @@ mod tests {
         let runs: Vec<Run> = (0..count)
             .map(|index| Run {
                 range: index..index + 1,
-                tone: Tone::Keyword,
+                style: Tone::Keyword.into(),
             })
             .collect();
         let started = Instant::now();
@@ -383,7 +383,7 @@ mod tests {
             .to_host(
                 &[Run {
                     range: 1..4,
-                    tone: Tone::String,
+                    style: Tone::String.into(),
                 }],
                 Deadline::after(Duration::from_secs(600)),
             )
@@ -399,7 +399,7 @@ mod tests {
         let joined = Joined::new(&host, &ranges);
         let runs = [Run {
             range: 0..10,
-            tone: Tone::Keyword,
+            style: Tone::Keyword.into(),
         }];
         let passed = Deadline::after(Duration::ZERO);
         std::thread::sleep(Duration::from_millis(1));
