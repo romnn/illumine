@@ -117,13 +117,10 @@ enum Kind {
     Console,
     /// As code of this syntax.
     Code(Syntax),
-    /// As it is, since neither tier knows its language.
-    Unknown,
 }
 
 /// The block whose end tag the rewriter has not reached yet.
 struct OpenBlock {
-    language: String,
     kind: Kind,
     /// The block's text as it appears in the page, still escaped.
     source: String,
@@ -160,15 +157,16 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 Kind::Console
             } else {
                 match illumine::resolve_token(&language) {
-                    Syntax::Plain => Kind::Unknown,
+                    // Neither tier knows it: the block stays as it is, markup and all.
+                    Syntax::Plain => {
+                        state.borrow_mut().unsupported.insert(language);
+                        return Ok(());
+                    }
                     syntax => Kind::Code(syntax),
                 }
             };
-            if !matches!(kind, Kind::Unknown) {
-                code.set_attribute(WRITTEN, "")?;
-            }
+            code.set_attribute(WRITTEN, "")?;
             state.borrow_mut().open = Some(OpenBlock {
-                language,
                 kind,
                 source: String::new(),
             });
@@ -188,11 +186,6 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                         &source,
                         &illumine::highlight(&syntax, &source, deadline),
                     ),
-                    Kind::Unknown => {
-                        end.before(&block.source, ContentType::Html);
-                        state.unsupported.insert(block.language);
-                        return Ok(());
-                    }
                 };
                 end.before(&html, ContentType::Html);
                 state.blocks += 1;
@@ -201,11 +194,16 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
             code.on_end_tag(on_end)?;
             Ok(())
         }))
-        // Nested markup goes, and its text joins the block's source; in a shell session, an SGR
-        // marker becomes its escape sequence again.
+        // Nested markup of a block being written goes, and its text joins the block's source; in
+        // a shell session, an SGR marker becomes its escape sequence again.
+        // The selector also matches blocks that are not written, such as one of an unknown
+        // language, which only an open block tells apart.
         .append_element_content_handler(element!(BLOCK_DESCENDANT, |inner| {
-            if let Some(block) = state.borrow_mut().open.as_mut()
-                && matches!(block.kind, Kind::Console)
+            let mut state = state.borrow_mut();
+            let Some(block) = state.open.as_mut() else {
+                return Ok(());
+            };
+            if matches!(block.kind, Kind::Console)
                 && let Some(sequence) = inner
                     .get_attribute("data-sgr")
                     .and_then(|parameters| sgr_sequence(&parameters))
@@ -362,15 +360,30 @@ mod tests {
         Ok(())
     }
 
-    /// A block in a language neither tier knows keeps its exact text.
+    /// A block in a language neither tier knows stays exactly as it was, nested markup
+    /// included, such as a generator's own highlighting.
     #[gtest]
     fn leaves_unknown_languages_alone() -> eyre::Result<()> {
-        let html = r#"<pre><code class="language-nonsense">a &lt; b</code></pre>"#;
+        let html = r#"<pre><code class="language-nonsense">a &lt; <span style="color: red">b</span></code></pre>"#;
         let page = highlight_page(html)?;
 
         expect_that!(page.html, eq(html));
         expect_that!(page.blocks, eq(0));
         expect_that!(page.unsupported, elements_are![eq("nonsense")]);
+        Ok(())
+    }
+
+    /// A class that only contains `language-`, such as `xlanguage-rust`, names no language, so
+    /// its block stays exactly as it was, nested markup included.
+    #[gtest]
+    fn leaves_other_classes_alone() -> eyre::Result<()> {
+        let html =
+            r#"<pre><code class="xlanguage-rust"><span class="mine">fn</span> a() {}</code></pre>"#;
+        let page = highlight_page(html)?;
+
+        expect_that!(page.html, eq(html));
+        expect_that!(page.blocks, eq(0));
+        expect_that!(page.unsupported, is_empty());
         Ok(())
     }
 
