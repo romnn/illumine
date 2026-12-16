@@ -75,14 +75,16 @@ illumine = { git = "https://github.com/romnn/illumine", branch = "main" }
 # Optional: HTML and CSS output
 illumine-html = { git = "https://github.com/romnn/illumine", branch = "main" }
 
-# illumine needs a fork of the tree-sitter runtime. Cargo reads [patch] only in the root
-# Cargo.toml: your workspace's, or your crate's own if it is not in a workspace.
-[patch.crates-io]
-# The tree-sitter runtime
-tree-sitter = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
+# illumine needs a fork of the tree-sitter runtime. Cargo reads [patch]
+# only in the root Cargo.toml: your workspace's, or your crate's own.
+[patch.crates-io.tree-sitter]
+git = "https://github.com/romnn/tree-sitter"
+branch = "main"
 
 # The grammar interface, from the same fork
-tree-sitter-language = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
+[patch.crates-io.tree-sitter-language]
+git = "https://github.com/romnn/tree-sitter"
+branch = "main"
 ```
 
 - **Build requirements:** Rust, `git`, network access, and C and C++ compilers. The first build
@@ -125,7 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let lines = illumine::highlight(&syntax, source, deadline);
     let palette = Palette::named("github-dark").ok_or("no such palette")?;
 
-    // One entry per line. Each span is a byte range within its line, and its tone.
+    // One entry per line: each span is a byte range in its line and a tone.
     for (line, spans) in source.split_inclusive('\n').zip(&lines) {
         for (range, tone) in spans {
             let color = palette.color(*tone).unwrap_or(palette.text);
