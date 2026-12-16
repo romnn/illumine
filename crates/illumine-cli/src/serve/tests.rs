@@ -417,7 +417,7 @@ fn a_page_that_breaks_off_is_a_bad_gateway() -> eyre::Result<()> {
                     &format!("Content-Type: {media}"),
                     "Transfer-Encoding: chunked",
                 ],
-                "5\r\nab",
+                "5\r\na",
             )
         })?;
         let address = proxy(&origin)?;
@@ -427,9 +427,9 @@ fn a_page_that_breaks_off_is_a_bad_gateway() -> eyre::Result<()> {
             expect_that!(got.body, is_empty(), "{media}");
         } else {
             expect_that!(got.status, eq("HTTP/1.1 200 OK"), "{media}");
-            // The two bytes that arrived, as a chunk of the proxy's own, and no final chunk, so
+            // The one byte that arrived, as a chunk of the proxy's own, and no final chunk, so
             // the client sees the body end early.
-            expect_that!(got.body, eq(b"2\r\nab\r\n"), "{media}");
+            expect_that!(got.body, eq(b"1\r\na\r\n"), "{media}");
         }
     }
     Ok(())
@@ -486,15 +486,16 @@ fn other_methods_reach_the_origin_with_their_body() -> eyre::Result<()> {
     exchange(
         &address,
         "GET /items HTTP/1.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n\
-         5\r\nhello\r\n0\r\n\r\n",
+         1\r\nx\r\n0\r\n\r\n",
     )?;
+    // One byte, so it stays one chunk however the proxy reads it.
     let seen = origin.last();
     expect_that!(seen, starts_with("get /items "));
     expect_that!(
         seen,
         contains_substring("\r\ntransfer-encoding: chunked\r\n")
     );
-    expect_that!(seen, ends_with("5\r\nhello\r\n0\r\n\r\n"));
+    expect_that!(seen, ends_with("1\r\nx\r\n0\r\n\r\n"));
     Ok(())
 }
 

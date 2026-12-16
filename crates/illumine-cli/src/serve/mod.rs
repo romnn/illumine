@@ -193,13 +193,15 @@ async fn forward(
     upstream: &Upstream,
     mut request: Request<Incoming>,
 ) -> Result<Response<Body>, Error> {
-    let upgrade = request.headers().contains_key(header::UPGRADE);
+    // A request asks to switch protocols with an `Upgrade` field that its `Connection` names.
+    let named = connection_named(request.headers());
+    let upgrade = request.headers().contains_key(header::UPGRADE)
+        && named.iter().any(|name| name == "upgrade");
     let client_side = upgrade.then(|| hyper::upgrade::on(&mut request));
     let (parts, body) = request.into_parts();
     let head = parts.method == Method::HEAD;
 
     // The request upstream
-    let named = connection_named(&parts.headers);
     let no_transform = parts
         .headers
         .get_all(header::CACHE_CONTROL)
@@ -292,8 +294,11 @@ async fn forward(
         .await
         .map_err(|_| Error::Timeout)??
         .to_bytes();
-    let html = String::from_utf8(bytes.to_vec()).map_err(Error::Encoding)?;
-    let page = tokio::task::spawn_blocking(move || page::highlight_page(&html)).await??;
+    let page = tokio::task::spawn_blocking(move || {
+        let html = String::from_utf8(bytes.into()).map_err(Error::Encoding)?;
+        Ok::<_, Error>(page::highlight_page(&html)?)
+    })
+    .await??;
     Ok(Response::from_parts(
         parts,
         Either::Left(Full::new(Bytes::from(page.html))),
