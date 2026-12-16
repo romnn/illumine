@@ -65,9 +65,8 @@ filenames = [".python_history", ".pythonstartup", ".pythonrc"]
 globs = ["*SConstruct", "*SConscript", "*sconstruct"]
 shebangs = ["python", "uv"]
 
-# JavaScript takes the TSX grammar, as code-review's formatting proof parses it, whose trees
-# Helix's JavaScript queries do not fit, so it takes TSX's queries, and `.jsx`, which Helix gives
-# a language of its own.
+# JavaScript takes the linked TSX grammar, whose trees Helix's JavaScript queries do not fit, so it
+# takes TSX's queries, and `.jsx`, which Helix gives a language of its own.
 [[language]]
 name = "javascript"
 tier = "tree-house"

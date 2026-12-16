@@ -4,8 +4,7 @@ source = "catppuccin/palette"
 license = "MIT, Copyright (c) 2021 Catppuccin"
 license-file = "catppuccin.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#1e1e2e"
 text = "#cdd6f4"
@@ -27,7 +26,7 @@ special = "#f38ba8"
 tag = "#cba6f7"
 escape = "#f5c2e7"
 # Markup colors as Helix's catppuccin_mocha theme picks them.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#f38ba8"
 emphasis = "#f38ba8"
 strong = "#f38ba8"

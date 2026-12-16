@@ -98,7 +98,7 @@ fn row(spec: &LanguageSpec) -> Option<Row> {
 }
 
 /// The grammar of the linked grammar crate the manifest calls `key`; JavaScript takes the TSX
-/// grammar, as code-review's formatting proof parses it.
+/// grammar, as `languages.toml` explains.
 fn linked_grammar(key: &str) -> Option<LanguageFn> {
     Some(match key {
         "rust" => tree_sitter_rust::LANGUAGE,

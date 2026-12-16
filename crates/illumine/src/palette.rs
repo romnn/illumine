@@ -1,6 +1,6 @@
-//! The built-in palettes: the colors code takes in each of code-review's built-in themes, and in
-//! Dayfox and Carbon Light, two light partners for Carbonfox, read from `themes/<name>.toml`, each
-//! naming its source and its license.
+//! The built-in palettes: the colors code takes in each built-in theme, Dayfox and Carbon Light
+//! among them as two light partners for Carbonfox, read from `themes/<name>.toml`, each naming its
+//! source and its license.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::Tone;
 
-/// The palette files, in code-review's order of its built-in themes, then Dayfox and Carbon Light.
+/// The palette files, in the order [`Palette::all`] gives them, Carbonfox first.
 const FILES: &[&str] = &[
     include_str!("../themes/carbonfox.toml"),
     include_str!("../themes/tokyonight-night.toml"),
@@ -110,7 +110,7 @@ impl fmt::Display for Color {
 /// The colors of code in one theme.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Palette {
-    /// The name code-review's configuration and the CLI use, such as `one-light`.
+    /// The name [`Palette::named`] and the CLI take, such as `one-light`.
     pub name: String,
     /// The name shown, such as `One Light`.
     pub title: String,
@@ -132,7 +132,7 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Every built-in palette.
+    /// Every built-in palette, Carbonfox first, so a program can take the first as its default.
     #[must_use]
     pub fn all() -> &'static [Self] {
         &PALETTES
@@ -253,8 +253,8 @@ mod tests {
 
     use super::*;
 
-    /// Every palette file parses, the names are distinct, and code-review's default theme comes
-    /// first.
+    /// Every palette file parses, the names are distinct, and Carbonfox comes first, as
+    /// [`Palette::all`] says.
     #[gtest]
     fn every_palette_parses() -> eyre::Result<()> {
         for text in FILES {

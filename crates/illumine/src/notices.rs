@@ -57,7 +57,7 @@ const LINKED: &[Linked] = &[
 /// tree-sitter runtime and the linked grammar crates; the grammars build.rs compiles; the bat
 /// syntaxes two-face bundles; where the palettes' colors come from; and the terminal themes.
 ///
-/// A binary that contains illumine ships them, as code-review's release archives do.
+/// A binary that contains illumine ships them, as illumine's own release archives do.
 #[must_use]
 pub fn notices() -> String {
     let mut text = formatdoc! {"
