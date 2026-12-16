@@ -96,6 +96,13 @@ tasks:
         cmds:
             - cargo test -p illumine --lib -- third_party_notices_are_current {{.CLI_ARGS}}
 
+    screenshots:
+        desc: "render the README's hero screenshots into docs/screenshots"
+        cmds:
+            - cargo build --quiet -p illumine-cli
+            - uv run --with playwright==1.65.3 playwright install chromium
+            - uv run --script scripts/screenshots/hero.py target/debug/illumine docs/screenshots
+
     build:
         desc: "build all targets"
         cmds:

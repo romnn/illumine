@@ -1,10 +1,10 @@
 <h1 align="center">illumine</h1>
 
-<p align="center">Tree-sitter syntax highlighting for built static sites.</p>
+<p align="center">Tree-sitter syntax highlighting as a Rust library.</p>
 
 <p align="center">
-    <a href="#install">Install</a> · <a href="#example">Example</a> ·
-    <a href="#live-preview">Live preview</a> · <a href="#palettes">Palettes</a>
+    <a href="#install">Install</a> · <a href="#library">Library</a> · <a href="#html">HTML</a> ·
+    <a href="#cli">CLI</a> · <a href="#palettes">Palettes</a>
 </p>
 
 <p align="center">
@@ -28,39 +28,61 @@
     <picture>
         <source
             media="(prefers-color-scheme: light)"
-            srcset="
-                https://raw.githubusercontent.com/romnn/illumine/main/docs/screenshots/hero-light.png
-            "
+            srcset="https://raw.githubusercontent.com/romnn/illumine/main/docs/screenshots/hero-light.png"
         />
         <img
             width="90%"
-            alt="A Rust code block highlighted by illumine in the GitHub Dark palette"
+            alt="A Rust function highlighted by illumine in the GitHub Dark palette"
             src="https://raw.githubusercontent.com/romnn/illumine/main/docs/screenshots/hero.png"
         />
     </picture>
     <br />
-    A Rust code block of a built page, highlighted in GitHub Light and GitHub Dark.
+    Rust code highlighted by illumine, in GitHub Light and GitHub Dark.
     <br /><br />
 </p>
 
-illumine rewrites the code blocks of a built site with tree-sitter grammars and the highlighting
-queries of [Helix](https://helix-editor.com), and colors them with one stylesheet for light and
-dark mode.
-It runs after the site generator and replaces whatever highlighting the generator did.
+`illumine` highlights code with tree-sitter grammars and the highlighting queries of
+[Helix](https://helix-editor.com) for [the languages below](#languages), and with
+[bat's syntaxes](https://github.com/sharkdp/bat) for most others.
+It gives each line's spans and the tone of each, which a palette turns into colors.
 
 Good for:
 
-- sites from a generator that writes fenced code as `<pre><code class="language-…">`, such as
-  Hugo;
+- terminal and graphical interfaces that show code, drawn in a palette's colors;
+- HTML, with `illumine-html` and one stylesheet for light and dark mode;
 - code inside templates and other code, such as a Helm chart, a Jinja template or a fence inside
-  Markdown.
+  Markdown;
+- built static sites and dev-server previews, with the `illumine` CLI.
 
 Not for:
 
-- highlighting in the browser, on pages rendered per request; it rewrites built HTML files or
-  proxies a local preview server.
+- highlighting in the browser, which a JavaScript highlighter such as [Shiki](https://shiki.style)
+  does;
+- an editor that highlights as the user types: each call parses the whole text again.
 
 ## Install
+
+### As a library
+
+The libraries are not on crates.io yet. Add them as git dependencies:
+
+```toml
+[dependencies]
+illumine = { git = "https://github.com/romnn/illumine", branch = "main" }
+# Only for HTML and CSS
+illumine-html = { git = "https://github.com/romnn/illumine", branch = "main" }
+
+# illumine links a fork of the tree-sitter runtime. Cargo reads this section only in the root
+# Cargo.toml of the workspace that builds it.
+[patch.crates-io]
+tree-sitter = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
+tree-sitter-language = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
+```
+
+A build needs `git`, network access, and a C and a C++ compiler: it fetches the grammars and
+queries at pinned revisions and compiles the grammars, which takes a few minutes the first time.
+
+### As a CLI
 
 Pick one:
 
@@ -71,13 +93,72 @@ brew install --cask romnn/tap/illumine
 # With mise, from the prebuilt release binaries
 mise use -g github:romnn/illumine
 
-# From source, which compiles it and its C grammars and takes a few minutes
+# From source, which compiles it and its grammars and takes a few minutes
 cargo install --locked --git https://github.com/romnn/illumine illumine-cli
 ```
 
-A source build needs `git` and a C compiler: it fetches the grammars at the revisions Helix pins.
+## Library
 
-## Example
+Resolve a language, highlight the text, and color each span with a palette:
+
+```rust
+use std::time::Duration;
+
+use illumine::{Deadline, Palette};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "let answer = 42;\n";
+    let syntax = illumine::resolve_token("rust");
+    let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
+    let palette = Palette::named("github-dark").ok_or("no such palette")?;
+
+    // One entry per line: each span is a range in bytes of its line and the tone its text
+    // takes; text between spans is plain.
+    for (line, spans) in source.split_inclusive('\n').zip(&lines) {
+        for (range, tone) in spans {
+            let color = palette.color(*tone).unwrap_or(palette.text);
+            println!("{color} {:?}", &line[range.clone()]);
+        }
+    }
+    Ok(())
+}
+// #ff7b72 "let"
+// #79c0ff "="
+// #79c0ff "42"
+// #e6edf3 ";"
+```
+
+- **`resolve_token`** takes a name as a Markdown fence writes it, such as `py` or `c++`.
+- **`resolve`** takes a file's path and text, and detects templates such as `values.yaml.j2`.
+- **The deadline** is a budget for a pathological text: what is not highlighted by then stays
+  plain.
+
+[`examples/terminal.rs`](crates/illumine/examples/terminal.rs) prints code in 24-bit color the
+same way:
+
+```bash
+cargo run -p illumine --example terminal
+```
+
+## HTML
+
+`illumine-html` writes the same spans as HTML, and the stylesheet that colors them. In the example
+above:
+
+```rust
+let html = illumine_html::code(source, &lines);
+// <span class="hl-keyword">let</span> answer <span class="hl-operator">=</span> ...
+```
+
+- **`code`** wraps each span in `<span class="hl-<tone>">` and escapes the rest, for inside a
+  `<code>` element.
+- **`shell_session`** writes a [shell session](#shell-sessions), its commands highlighted as Bash.
+- **`stylesheet`** colors both for a light and a dark palette, as `illumine css` below writes it.
+
+## CLI
+
+The `illumine` CLI highlights the code blocks of HTML pages that a site generator built, such as
+Hugo.
 
 1. Write the stylesheet for a light and a dark palette into the site's assets, and link it from the
    site's head:
@@ -109,13 +190,12 @@ A source build needs `git` and a C compiler: it fetches the grammars at the revi
     highlighted 2 code blocks in 2 pages
     ```
 
-Each token becomes a `<span class="hl-keyword">`, `hl-string` and so on.
-A block whose language neither the grammars nor [bat's syntaxes](https://github.com/sharkdp/bat)
-know keeps its text, and `illumine build` lists its language as left plain.
+A block whose language neither the grammars nor bat's syntaxes know keeps its text, and
+`illumine build` lists its language as left plain.
 Every block illumine highlights gets `data-illumine` on its `<code>`, and a later run leaves it as
 it is.
 
-## Live preview
+### Live preview
 
 `illumine serve` is a proxy in front of a dev server that highlights every page on its way
 through.
@@ -178,7 +258,7 @@ A site changes one color with one line of CSS, such as
 
 ## Palettes
 
-`illumine css <light> <dark>` takes any two of:
+`Palette::named` takes any of these names, and `illumine css <light> <dark>` any two:
 
 ```text
 carbon-light      carbonfox         catppuccin-latte  catppuccin-mocha

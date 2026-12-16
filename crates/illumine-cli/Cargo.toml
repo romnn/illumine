@@ -1,6 +1,6 @@
 [package]
 name = "illumine-cli"
-description = "Highlights the code blocks of a built static site, and of a live preview through a proxy, as code-review highlights code"
+description = "Highlights the code blocks of built HTML pages, and of a dev server's live preview through a proxy, with illumine"
 license.workspace = true
 version.workspace = true
 edition.workspace = true

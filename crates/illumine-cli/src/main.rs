@@ -1,5 +1,5 @@
-//! `illumine`: highlights the code blocks of a static site as code-review highlights code, in a
-//! built site, in a live preview, and with the stylesheet that colors them.
+//! `illumine`: highlights the code blocks of HTML pages with illumine, in a built site, in a dev
+//! server's live preview, and with the stylesheet that colors them.
 
 mod page;
 mod serve;
@@ -16,7 +16,7 @@ use illumine_html::Pair;
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-/// Highlights the code blocks of a static site as code-review highlights code.
+/// Highlights the code blocks of HTML pages with tree-sitter grammars.
 #[derive(clap::Parser, Debug)]
 #[command(version)]
 enum Command {
