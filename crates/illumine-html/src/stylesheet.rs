@@ -30,6 +30,8 @@ pub struct Pair<T> {
 ///
 /// The page sets `color-scheme` to pick the mode, and styles its code blocks with the custom
 /// properties.
+/// The comment names the `illumine css` command that writes the same stylesheet, which holds
+/// for the built-in palettes and terminal themes.
 /// Headings and strong markup are bold and emphasized markup italic, as well as colored.
 #[must_use]
 pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> String {

@@ -10,7 +10,7 @@
 //! Its `$` is punctuation, `hl-punctuation`, and the rest is highlighted as a `bash` block is.
 //! Every other line is output: its bold, dim, italic and underlined text takes the classes
 //! `hl-ansi-bold` and so on, and its colors are inline styles, an indexed color `N` as
-//! `var(--ansi-N)`, which [`stylesheet`](crate::stylesheet) defines for the 16 base colors, with
+//! `var(--ansi-N)`, which [`stylesheet()`](crate::stylesheet()) defines for the 16 base colors, with
 //! xterm's color as the fallback for the others, and a truecolor as itself.
 
 use std::ops::Range;
@@ -20,11 +20,15 @@ use illumine::{Color, Deadline};
 
 use crate::{ATTRIBUTE_PREFIX, CLASS_PREFIX, code, escape};
 
-/// The HTML of the shell session `source`: every byte of the text a terminal shows of it,
-/// escaped, its commands highlighted until `deadline` and its output in its styles.
+/// The HTML of the shell session `source`, its commands highlighted until `deadline` and its
+/// output in the styles of its SGR escape sequences.
 ///
-/// Escape sequences other than SGR's, and control characters other than tabs and line breaks,
-/// are taken out, so none reaches the page.
+/// A line that starts with `$ ` is a command, highlighted as Bash after its `$`, and so is each
+/// line after a command line that ends in an unescaped `\`; every other line is output.
+/// Every escape sequence, and every control character but tabs and line breaks, is taken out,
+/// and the SGR sequences among them style the output after them.
+/// The rest of `source` is kept in order, escaped, so a line a terminal redraws with `\r` keeps
+/// every frame.
 #[must_use]
 pub fn shell_session(source: &str, deadline: Deadline<'_>) -> String {
     let mut parser = Parser::<DefaultCharAccumulator>::default();

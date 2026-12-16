@@ -5,10 +5,15 @@
 //! its [`illumine::Tone`], such as `hl-keyword` or `hl-string`.
 //! [`shell_session`] writes a shell session, whose commands are highlighted as Bash and whose
 //! output keeps the styles of a terminal's escape sequences.
-//! [`stylesheet`] colors both in a light and a dark palette and terminal theme, with CSS's
+//! Output styles take the classes `hl-ansi-bold`, `hl-ansi-dim`, `hl-ansi-italic` and
+//! `hl-ansi-underline`.
+//! [`stylesheet()`] colors both in a light and a dark palette and terminal theme, with CSS's
 //! `light-dark()`.
 //!
 //! The HTML is what goes inside a `<code>` element; the page around it is the caller's.
+//!
+//! Like [`illumine`], this crate needs illumine's `[patch.crates-io]` section at the root of the
+//! workspace that builds it, as [`illumine`]'s documentation describes.
 //!
 //! # Examples
 //!
@@ -20,7 +25,7 @@
 //!
 //! let source = "let answer = 42;";
 //! let syntax = illumine::resolve_token("rust");
-//! let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(1)));
+//! let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
 //! let html = format!("<pre><code>{}</code></pre>", illumine_html::code(source, &lines));
 //! assert!(html.contains(r#"<span class="hl-keyword">let</span>"#));
 //!
@@ -47,22 +52,24 @@ pub use session::shell_session;
 pub use stylesheet::{Pair, stylesheet};
 
 /// The prefix of a token's class, before its tone's key.
-pub const CLASS_PREFIX: &str = "hl-";
+const CLASS_PREFIX: &str = "hl-";
 
-/// The prefix of the classes of a terminal's text attributes, after [`CLASS_PREFIX`], such as
-/// `hl-ansi-bold`.
-pub const ATTRIBUTE_PREFIX: &str = "ansi-";
+/// The prefix of the classes of a terminal's text attributes, after [`CLASS_PREFIX`].
+const ATTRIBUTE_PREFIX: &str = "ansi-";
 
-/// The HTML of `text`, escaped, every byte of it, with the runs of `lines`, one entry per line
-/// as [`illumine::highlight`] gives them, wrapped in spans of their tones' classes.
+/// The HTML of `text` with the runs of `lines` wrapped in spans of their tones' classes.
+///
+/// `lines` holds one entry per line of `text`, as [`illumine::highlight`] gives them: each run's
+/// range is in bytes of its line, line break included.
+/// Every byte of `text` is kept, escaped.
+/// A run that is out of order, ends past its line or splits a character leaves the rest of its
+/// line plain.
 #[must_use]
 pub fn code(text: &str, lines: &[Vec<Span>]) -> String {
     let mut html = String::with_capacity(text.len() * 2);
     for (number, line) in text.split_inclusive('\n').enumerate() {
         let mut at = 0;
         for (range, tone) in lines.get(number).into_iter().flatten() {
-            // Runs are ordered, end within the line and fall on character boundaries; one that
-            // does not leaves the rest of the line plain rather than out of order.
             let (Some(before), Some(token)) = (line.get(at..range.start), line.get(range.clone()))
             else {
                 break;

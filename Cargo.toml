@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# `cargo run` at the root runs the `illumine` CLI; `--workspace` still reaches every crate.
-default-members = ["crates/illumine-cli"]
 
 [workspace.package]
 version = "0.2.1"

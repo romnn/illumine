@@ -17,7 +17,6 @@ indoc.workspace = true
 [dev-dependencies]
 color-eyre.workspace = true
 googletest.workspace = true
-indoc.workspace = true
 
 [lints]
 workspace = true
