@@ -20,22 +20,17 @@ fn main() -> eyre::Result<()> {
     let syntax = illumine::resolve_token("rust");
     let lines = illumine::highlight(&syntax, SOURCE, Deadline::after(Duration::from_secs(10)));
 
-    for (number, line) in SOURCE.split_inclusive('\n').enumerate() {
+    for (line, spans) in SOURCE.split_inclusive('\n').zip(&lines) {
         let mut at = 0;
-        // Each span is a range in bytes of its line and the tone its text takes.
-        for (range, tone) in lines.get(number).into_iter().flatten() {
+        // Each span is a range in bytes of its line and the tone its text takes; the text
+        // between spans is plain and keeps the terminal's own color.
+        for (range, tone) in spans {
             let (Some(before), Some(token)) = (line.get(at..range.start), line.get(range.clone()))
             else {
                 break;
             };
-            print!("{before}");
-            match palette.color(*tone) {
-                Some(Color { red, green, blue }) => {
-                    print!("\x1b[38;2;{red};{green};{blue}m{token}\x1b[39m");
-                }
-                // Plain text takes the terminal's own color.
-                None => print!("{token}"),
-            }
+            let Color { red, green, blue } = palette.color(*tone).unwrap_or(palette.text);
+            print!("{before}\x1b[38;2;{red};{green};{blue}m{token}\x1b[39m");
             at = range.end;
         }
         print!("{}", line.get(at..).unwrap_or_default());

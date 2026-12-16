@@ -28,9 +28,7 @@
     <picture>
         <source
             media="(prefers-color-scheme: light)"
-            srcset="
-                https://raw.githubusercontent.com/romnn/illumine/main/docs/screenshots/hero-light.png
-            "
+            srcset="https://raw.githubusercontent.com/romnn/illumine/main/docs/screenshots/hero-light.png"
         />
         <img
             width="90%"
@@ -45,7 +43,7 @@
 
 `illumine` highlights code with tree-sitter grammars and the highlighting queries of
 [Helix](https://helix-editor.com) for [the languages below](#languages), and with
-[bat's syntaxes](https://github.com/sharkdp/bat) for every other one.
+[bat's syntaxes](https://github.com/sharkdp/bat) for most others.
 It gives each line's spans and the tone of each, which a palette turns into colors.
 
 Good for:
@@ -64,7 +62,7 @@ Not for:
 
 ## Install
 
-### Library
+### As a library
 
 The libraries are not on crates.io yet. Add them as git dependencies:
 
@@ -81,10 +79,10 @@ tree-sitter = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
 tree-sitter-language = { git = "https://github.com/romnn/tree-sitter", branch = "main" }
 ```
 
-A build needs `git` and a C compiler: it fetches the grammars at the revisions Helix pins and
-compiles them, which takes a few minutes the first time.
+A build needs `git`, network access, and a C and a C++ compiler: it fetches the grammars and
+queries at pinned revisions and compiles the grammars, which takes a few minutes the first time.
 
-### CLI
+### As a CLI
 
 Pick one:
 
@@ -95,7 +93,7 @@ brew install --cask romnn/tap/illumine
 # With mise, from the prebuilt release binaries
 mise use -g github:romnn/illumine
 
-# From source, which compiles it and its C grammars and takes a few minutes
+# From source, which compiles it and its grammars and takes a few minutes
 cargo install --locked --git https://github.com/romnn/illumine illumine-cli
 ```
 
@@ -108,17 +106,21 @@ use std::time::Duration;
 
 use illumine::{Deadline, Palette};
 
-let source = "let answer = 42;\n";
-let syntax = illumine::resolve_token("rust");
-let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
-let palette = Palette::named("github-dark").ok_or("no such palette")?;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let source = "let answer = 42;\n";
+    let syntax = illumine::resolve_token("rust");
+    let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
+    let palette = Palette::named("github-dark").ok_or("no such palette")?;
 
-// One entry per line: each span is a range in bytes of its line and the tone its text takes.
-for (line, spans) in source.split_inclusive('\n').zip(&lines) {
-    for (range, tone) in spans {
-        let color = palette.color(*tone).unwrap_or(palette.text);
-        println!("{color} {:?}", &line[range.clone()]);
+    // One entry per line: each span is a range in bytes of its line and the tone its text
+    // takes; text between spans is plain.
+    for (line, spans) in source.split_inclusive('\n').zip(&lines) {
+        for (range, tone) in spans {
+            let color = palette.color(*tone).unwrap_or(palette.text);
+            println!("{color} {:?}", &line[range.clone()]);
+        }
     }
+    Ok(())
 }
 // #ff7b72 "let"
 // #79c0ff "="
@@ -128,7 +130,8 @@ for (line, spans) in source.split_inclusive('\n').zip(&lines) {
 
 - **`resolve_token`** takes a name as a Markdown fence writes it, such as `py` or `c++`.
 - **`resolve`** takes a file's path and text, and detects templates such as `values.yaml.j2`.
-- **The deadline** bounds a pathological text: what is not highlighted by then stays plain.
+- **The deadline** is a budget for a pathological text: what is not highlighted by then stays
+  plain.
 
 [`examples/terminal.rs`](crates/illumine/examples/terminal.rs) prints code in 24-bit color the
 same way:
@@ -139,7 +142,8 @@ cargo run -p illumine --example terminal
 
 ## HTML
 
-`illumine-html` writes the same spans as HTML, and the stylesheet that colors them:
+`illumine-html` writes the same spans as HTML, and the stylesheet that colors them. In the example
+above:
 
 ```rust
 let html = illumine_html::code(source, &lines);
