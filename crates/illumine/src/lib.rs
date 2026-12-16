@@ -1,5 +1,6 @@
 //! Syntax highlighting with tree-sitter grammars and Helix's queries for a curated set of
-//! languages, and bat's syntaxes for the rest, shared by code-review and the `illumine` CLI.
+//! languages, and bat's syntaxes for the rest, for anything that shows code: a terminal or
+//! graphical interface, or HTML through `illumine-html`.
 //!
 //! Highlighting has two tiers, chosen per language in one manifest, `languages.toml`:
 //!
