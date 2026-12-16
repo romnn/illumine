@@ -128,6 +128,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 // #e6edf3 ";"
 ```
 
+Plain text gets no span: `answer`, a plain variable, and the spaces between the spans take
+`palette.text`.
+
 - **`resolve_token`** takes a name as a Markdown fence writes it, such as `py` or `c++`.
 - **`resolve`** takes a file's path and text, and detects templates such as `values.yaml.j2`.
 - **The deadline** is a budget for a pathological text: what is not highlighted by then stays
