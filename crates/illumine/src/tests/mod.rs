@@ -94,6 +94,54 @@ fn analyzed(path: &str, text: &str) -> Vec<Vec<Span>> {
     )
 }
 
+/// Garbage is no error: a name nothing knows resolves to plain text, which gets no spans, and
+/// highlighting any text as any language gives one entry per line without panicking.
+#[test]
+fn garbage_gives_plain_text_and_no_panic() {
+    let long_name = "x".repeat(100_000);
+    for name in [
+        "",
+        " ",
+        "nonsense",
+        "\0",
+        "(.*",
+        "\\",
+        "💥",
+        long_name.as_str(),
+    ] {
+        assert_eq!(resolve_token(name), Syntax::Plain, "{name:?}");
+    }
+    assert_eq!(
+        highlight(&Syntax::Plain, "let answer = 42;\n", far()),
+        vec![Vec::new()]
+    );
+
+    let long_line = "(".repeat(100_000);
+    let texts = [
+        "",
+        "\n\n",
+        "\0\u{1b}[31m\u{7f}",
+        "fn (( {{ \"unterminated",
+        long_line.as_str(),
+    ];
+    let syntaxes = [
+        resolve_token("rust"),
+        resolve_token("kotlin"),
+        resolve_token("helm"),
+    ];
+    for syntax in &syntaxes {
+        for text in texts {
+            let lines = highlight(syntax, text, far());
+            assert_eq!(
+                lines.len(),
+                text.split_inclusive('\n').count(),
+                "{syntax:?} {:?}",
+                text.get(..20)
+            );
+        }
+    }
+}
+
 /// Every tree-house-tier row's queries compile against its grammar through
 /// `LanguageConfig::new`, `; inherits:` resolved, so no injection or highlight silently loses
 /// its language.

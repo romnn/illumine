@@ -164,6 +164,9 @@ pub fn resolve(path: &str, text: &str) -> Resolved {
 ///
 /// A bat-tier row resolves to the bat syntax it names, and a template row to itself, whose own
 /// injections give its text their default language, such as HTML for `jinja`.
+///
+/// A name nothing knows, garbage included, is not an error: it gives [`Syntax::Plain`], which
+/// [`highlight`] leaves plain.
 #[must_use]
 pub fn resolve_token(token: &str) -> Syntax {
     resolve_token_in(Languages::standard(), token)
