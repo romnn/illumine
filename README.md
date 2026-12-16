@@ -90,9 +90,10 @@ branch = "main"
 - **Build requirements:** Rust, `git`, network access, and C and C++ compilers. The first build
   downloads the grammars and queries at pinned revisions and compiles the grammars, which takes a
   few minutes. Everything is compiled in, so your program needs nothing at runtime.
-- **Third-party notices:** a program that contains `illumine` must ship the licenses of the
-  grammars, queries, syntaxes and palettes compiled into it. `illumine::notices()` returns them,
-  and [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) has the same text.
+- **Third-party notices:** a program that contains `illumine` must ship the licenses of what is
+  compiled into it: the grammars, Helix's queries (MPL-2.0), bat's syntaxes, the palettes and the
+  terminal themes. `illumine::notices()` returns them, and
+  [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) has the same text.
 
 ### As a CLI
 
@@ -109,7 +110,8 @@ mise use -g github:romnn/illumine
 cargo install --locked --git https://github.com/romnn/illumine illumine-cli
 ```
 
-Release binaries are built for Linux, macOS and Windows, on x86-64 and ARM64.
+Each [release](https://github.com/romnn/illumine/releases) has binaries for Linux, macOS and
+Windows, on x86-64 and ARM64.
 
 ## Library
 
@@ -149,12 +151,13 @@ Text between spans has no tone; in this example, that is `answer` and the spaces
   such as `rust`, `py`, `sh` or `yml`. `resolve(path, text)` detects the language from a file's
   path and contents, templates such as `values.yaml.j2` included, and returns a `Resolved` whose
   `syntax` you pass to `highlight`.
-- **Unknown languages** are not an error: both functions return `Syntax::Plain`, for which
-  `highlight` returns no spans.
-- **Colors:** `palette.color(tone)` returns the tone's color as RGB, `Color { red, green, blue }`,
-  which any terminal or GUI toolkit takes. The palettes are [listed below](#palettes).
+- **Unknown languages** are not an error. Their syntax is `Syntax::Plain`, for which `highlight`
+  returns no spans.
+- **Colors:** `palette.color(tone)` returns the tone's color, `Color { red, green, blue }`, with
+  8-bit channels to convert to your toolkit's color type. It returns `None` only for plain text,
+  which takes `palette.text`. The palettes are [listed below](#palettes).
 - **The deadline** is a time budget for huge or pathological input. Once it runs out, the rest of
-  the text stays plain.
+  the text stays plain, or all of it, if the parse itself did not finish.
 
 In a checkout of this repository,
 [`examples/terminal.rs`](crates/illumine/examples/terminal.rs) prints a Rust snippet in 24-bit
@@ -199,15 +202,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-- **`code`** returns the code as HTML for inside `<pre><code>`: each span becomes a `<span>` with
-  an `hl-<tone>` class, such as `hl-keyword`, and all text is escaped.
-- **`shell_session`** does the same for a [shell session](#shell-sessions) and its raw escape
-  sequences.
+- **`code`** returns the code as HTML for inside `<pre><code>`, with all text escaped. Each span
+  becomes a `<span>` whose class names its tone, such as `hl-keyword`.
+- **`shell_session`** highlights a [shell session](#shell-sessions) from its raw text, escape
+  sequences included, without a separate call to `highlight`.
 - **`stylesheet`** returns the CSS for those classes, in a light and a dark palette. Its second
-  argument sets the terminal colors of shell sessions; the defaults suit ordinary code.
+  argument sets the colors of shell sessions' output; without shell sessions, the defaults do.
 
-The page links the stylesheet and gives code blocks its colors. `color-scheme` makes them follow
-the reader's light or dark mode:
+Link the stylesheet from the page, and give `<pre>` its background and text colors. The colors use
+CSS's `light-dark()`, so `color-scheme` makes them follow the reader's light or dark mode:
 
 ```html
 <link rel="stylesheet" href="illumine.css" />
@@ -229,8 +232,8 @@ generator built, and `illumine serve` highlights a dev server's pages while you 
 
 ### What your HTML needs
 
-`illumine` highlights each `<code>` directly inside a `<pre>` that has a `language-<name>` class.
-Markdown renderers write a fenced code block that way:
+`illumine` highlights each `<code class="language-<name>">` directly inside a `<pre>`. Markdown
+renderers write a fenced code block that way:
 
 ```html
 <pre>
@@ -302,8 +305,8 @@ Markdown renderers write a fenced code block that way:
     <link rel="stylesheet" href="{{ "illumine.css" | relURL }}" />
     ```
 
-2. Build the site, then run `illumine build` on the folder it was built into. `illumine` rewrites
-   the `.html` files in it:
+2. Build the site, then run `illumine build` on the output folder. `illumine` rewrites the `.html`
+   files in place:
 
     ```bash
     hugo --minify
@@ -347,8 +350,8 @@ syntax for it.
 
 ## Shell sessions
 
-A fenced code block named `console` is a shell session, which the CLI and
-`illumine_html::shell_session` highlight. Write it in your Markdown like this:
+The CLI highlights a fenced code block named `console` as a shell session, with
+`illumine_html::shell_session`. Write it in your Markdown like this:
 
 ````text
 ```console
@@ -362,8 +365,8 @@ illumine-cli 0.3.0
 - **Output** is every other line. It keeps the colors and styles (bold, dim, italic, underline) of
   the ANSI escape sequences in it, so you can paste output captured with color forced on, such as
   from `cargo build --color=always`. The escape sequences themselves are removed.
-- **Sites that cannot hold escape bytes** can write each escape sequence as an empty `data-sgr`
-  span instead, such as `<span data-sgr="31"></span>` for red, as
+- **Pipelines that strip escape bytes** can write each color or style sequence as an empty
+  `data-sgr` span instead, such as `<span data-sgr="31"></span>` for red, as
   [hugo-recto](https://github.com/romnn/hugo-recto)'s `terminal` shortcode does. Only the CLI
   reads these.
 - **Progress bars** show every frame, because `illumine` keeps everything that was printed, in
@@ -371,7 +374,8 @@ illumine-cli 0.3.0
 
 The 16 base colors come from a light and a dark terminal theme: `default`, or any theme in
 [this list of Ghostty's themes](crates/illumine/terminal-themes.txt), by its exact,
-case-sensitive name. In Rust, `TerminalTheme::named` takes the same names.
+case-sensitive name. In Rust, `TerminalTheme::default_light()` and `default_dark()` give `default`,
+and `TerminalTheme::named` takes a Ghostty theme's name.
 
 ```bash
 illumine css github-light github-dark \
