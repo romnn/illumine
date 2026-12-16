@@ -1,40 +1,43 @@
-//! The live preview: a loopback reverse proxy in front of `hugo server` that highlights every
-//! full page on its way through, as `illumine build` highlights a built site, and relays
-//! everything else as the upstream sent it.
-//!
-//! Hugo's LiveReload script connects to Hugo's own port, so reloads keep working, provided Hugo
-//! generates its links for the proxy and names its LiveReload port:
-//! `hugo server --baseURL http://127.0.0.1:1314/ --appendPort=false --liveReloadPort 1313`.
+//! The live preview: a loopback reverse proxy in front of a dev server, such as `hugo server`,
+//! that highlights every full page on its way through, as `illumine build` highlights a built
+//! site, and passes everything else through as it arrives.
 //!
 //! The policy:
 //!
-//! - **Requests.** `GET` and `HEAD` go upstream as they came, path, query and end-to-end headers
-//!   (`Host`, `Range` and `If-*` among them) unchanged; any other method gets a `405`.
-//!   `Accept-Encoding` is dropped, so Hugo answers without compression and a page stays
+//! - **Requests.** Every request goes upstream with its method, path, query, end-to-end headers
+//!   (`Host`, `Range` and `If-*` among them) and body, streamed.
+//!   `Accept-Encoding` is dropped, so the upstream answers without compression and a page stays
 //!   readable.
-//! - **Rewrite.** The upstream's answer to a `GET` is highlighted only when it is a full page:
-//!   a `200` of exactly `text/html`, in UTF-8 or without a charset, without a content coding, a
-//!   `Content-Range` or `Cache-Control: no-transform` on either hop.
+//! - **Rewrite.** A response is highlighted only when it is a full page: a `200` of exactly
+//!   `text/html`, in UTF-8 or without a charset, without a content coding, a `Content-Range` or
+//!   `Cache-Control: no-transform` on either hop.
 //!   The page goes out as a `200` of `text/html; charset=utf-8` with its new length and
 //!   `Cache-Control: no-store`, without the upstream's validators, range, coding, age, expiry or
 //!   digest fields, which describe the bytes before the rewrite; its other headers stay.
 //!   A `HEAD` of such a page gets the same headers and no length.
-//! - **Relay.** Everything else, a `206`, `304` or redirect, an error, an asset or a page that
-//!   is not eligible, goes out with the upstream's status, end-to-end headers and body.
-//!   A body of known length streams through with it; one of unknown length is read whole first,
-//!   so an upstream that fails gets a `502` before anything is sent.
+//! - **Relay.** Everything else, a `206`, `304` or redirect, an error, an asset, an event stream
+//!   or a page that is not eligible, goes out with the upstream's status, end-to-end headers and
+//!   body, each part of the body as soon as it arrives.
+//! - **Upgrades.** A request to switch protocols, such as a live-reload WebSocket, goes upstream
+//!   with its `Upgrade` and `Connection` fields; once the upstream answers `101`, the proxy
+//!   copies bytes both ways until either side closes.
 //! - **Hops.** `Connection`, the fields it names and the other hop-by-hop fields stay on their
 //!   hop, in both directions ([`is_hop`]).
 //!
-//! An upstream that fails in the middle of a body of known length leaves the client's response
-//! short, and one that resets a body delimited by closing the connection, or ends a chunked body
-//! after its `0\r\n` without the final line break, is taken as complete, as ureq reads such an
-//! end, none of which a local Hugo does in practice.
+//! A page arrives whole, or not at all, before any of it goes out, so an upstream that fails
+//! while sending one gets a `502`.
+//! A relayed body that fails midway leaves the client's response short.
 
-use std::io::{Cursor, Read};
+use std::convert::Infallible;
 use std::time::Duration;
 
-use ureq::http::{HeaderMap, header};
+use http_body_util::{BodyExt as _, Either, Full};
+use hyper::body::{Body as _, Bytes, Incoming};
+use hyper::header::{self, HeaderMap, HeaderValue};
+use hyper::http::uri::{Authority, PathAndQuery};
+use hyper::{Method, Request, Response, StatusCode, Uri};
+use hyper_util::rt::TokioIo;
+use tokio::net::{TcpListener, TcpStream};
 
 use crate::page;
 
@@ -44,14 +47,16 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long the upstream may take to send a response's headers, such as while Hugo rebuilds.
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// How long reading one response's body from the upstream may take.
-const BODY_TIMEOUT: Duration = Duration::from_secs(60);
+/// How long reading a whole page from the upstream may take, before it is highlighted.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The hop-by-hop fields, which describe one connection and never cross the proxy, beside those
-/// a `Connection` field names; `Content-Length` too, as each hop's transport writes its own.
+/// a `Connection` field names.
+///
+/// `Expect` is answered by the proxy's own server, which sends the `100 Continue` itself.
 const HOP: &[&str] = &[
     "connection",
-    "content-length",
+    "expect",
     "keep-alive",
     "proxy-authenticate",
     "proxy-authorization",
@@ -70,6 +75,7 @@ const REWRITTEN: &[&str] = &[
     "cache-control",
     "content-digest",
     "content-encoding",
+    "content-length",
     "content-range",
     "content-type",
     "digest",
@@ -79,172 +85,266 @@ const REWRITTEN: &[&str] = &[
     "repr-digest",
 ];
 
-/// A response's body: a page or a body read whole, in memory, or the upstream's own, streamed.
-type Body = Box<dyn Read + Send>;
+/// A response's body: a page or an empty body, in memory, or the upstream's own, streamed.
+type Body = Either<Full<Bytes>, Incoming>;
+
+/// The dev server the proxy forwards to.
+#[derive(Debug, Clone)]
+pub struct Upstream {
+    /// Where it listens, such as `127.0.0.1:1313`.
+    authority: Authority,
+    /// The path every request's path is appended to, without a trailing `/`, often empty.
+    base: String,
+}
+
+impl Upstream {
+    /// The upstream at `url`, an `http://` URL such as `http://127.0.0.1:1313`, or `None` when
+    /// it is not one.
+    pub fn parse(url: &str) -> Option<Self> {
+        let uri: Uri = url.parse().ok()?;
+        if uri.scheme_str() != Some("http") || uri.query().is_some() {
+            return None;
+        }
+        Some(Self {
+            authority: uri.authority()?.clone(),
+            base: uri.path().trim_end_matches('/').to_owned(),
+        })
+    }
+}
 
 /// Why one request could not be proxied.
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("failed to connect to the upstream")]
+    Connect(#[source] std::io::Error),
+    #[error("the upstream took too long")]
+    Timeout,
+    #[error("the upstream switched protocols unasked")]
+    Switch,
     #[error("the request cannot be forwarded")]
-    Request(#[from] ureq::http::Error),
+    Request(#[from] hyper::http::Error),
     #[error("the upstream failed")]
-    Upstream(#[from] ureq::Error),
+    Upstream(#[from] hyper::Error),
     #[error("the upstream's page is not UTF-8")]
     Encoding(#[source] std::string::FromUtf8Error),
-    #[error("the upstream sent header {0}, which cannot be passed on")]
-    Header(String),
     #[error("failed to highlight the page")]
     Rewrite(#[from] lol_html::errors::RewritingError),
+    #[error("the highlighter stopped")]
+    Highlighter(#[from] tokio::task::JoinError),
 }
 
 impl Error {
     /// The status the client gets: the highlighter's own failure is the proxy's, every other one
     /// the upstream's.
-    fn status(&self) -> u16 {
+    fn status(&self) -> StatusCode {
         match self {
-            Self::Rewrite(_) => 500,
-            Self::Request(_) | Self::Upstream(_) | Self::Encoding(_) | Self::Header(_) => 502,
+            Self::Rewrite(_) | Self::Highlighter(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Connect(_)
+            | Self::Timeout
+            | Self::Switch
+            | Self::Request(_)
+            | Self::Upstream(_)
+            | Self::Encoding(_) => StatusCode::BAD_GATEWAY,
         }
     }
 }
 
-/// Serves `server`'s requests from `upstream`, such as `http://127.0.0.1:1313`, each on a thread
-/// of its own, until the server is unblocked.
+/// Serves the connections `listener` accepts from `upstream`, each on a task of its own.
 ///
 /// A request that cannot be proxied gets a `502 Bad Gateway`, or a `500` when the highlighter
 /// fails, and its error goes to standard error.
-pub fn serve(server: &tiny_http::Server, upstream: &str) {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        // The client sees the upstream's own errors and redirects.
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .timeout_connect(Some(CONNECT_TIMEOUT))
-        .timeout_recv_response(Some(RESPONSE_TIMEOUT))
-        .timeout_recv_body(Some(BODY_TIMEOUT))
-        // The upstream is on loopback, never behind the environment's proxy.
-        .proxy(None)
-        .build()
-        .into();
-    let upstream = upstream.trim_end_matches('/');
-    for request in server.incoming_requests() {
-        let agent = agent.clone();
-        let upstream = upstream.to_owned();
-        std::thread::spawn(move || {
-            let response = match request.method() {
-                tiny_http::Method::Get | tiny_http::Method::Head => {
-                    forward(&agent, &upstream, &request).unwrap_or_else(|err| {
-                        eprintln!("{} {}: {}", request.method(), request.url(), chain(&err));
-                        empty(err.status())
-                    })
-                }
-                _ => empty(405).with_header(header_of("allow", "GET, HEAD")),
-            };
-            if let Err(err) = request.respond(response) {
-                eprintln!("failed to answer a request: {err}");
+///
+/// # Errors
+///
+/// Returns an error when the listener stops accepting connections.
+pub async fn serve(listener: TcpListener, upstream: Upstream) -> std::io::Result<()> {
+    loop {
+        let (stream, _) = listener.accept().await?;
+        let upstream = upstream.clone();
+        tokio::spawn(async move {
+            let service = hyper::service::service_fn(move |request| {
+                let upstream = upstream.clone();
+                async move { Ok::<_, Infallible>(answer(&upstream, request).await) }
+            });
+            let connection = hyper::server::conn::http1::Builder::new()
+                .serve_connection(TokioIo::new(stream), service)
+                .with_upgrades();
+            if let Err(err) = connection.await {
+                eprintln!("failed to answer a client: {}", chain(&err));
             }
         });
     }
 }
 
-/// The upstream's answer to `request`, highlighted when it is a full page.
-fn forward(
-    agent: &ureq::Agent,
-    upstream: &str,
-    request: &tiny_http::Request,
-) -> Result<tiny_http::Response<Body>, Error> {
-    let head = request.method() == &tiny_http::Method::Head;
-    let mut forwarded = ureq::http::Request::builder()
-        .method(if head { "HEAD" } else { "GET" })
-        .uri(format!("{upstream}{}", request.url()));
-    let named = connection_named(
-        request
-            .headers()
-            .iter()
-            .filter(|field| field.field.equiv("connection"))
-            .map(|field| field.value.as_str()),
-    );
-    let mut no_transform = false;
-    for field in request.headers() {
-        let name = field.field.as_str().as_str();
-        no_transform |= name.eq_ignore_ascii_case("cache-control") && forbids(field.value.as_str());
-        if !is_hop(name, &named) && !name.eq_ignore_ascii_case("accept-encoding") {
-            forwarded = forwarded.header(name, field.value.as_str());
-        }
-    }
-    let mut response = agent.run(forwarded.body(())?)?;
+/// The response to `request`, or the status of the error that kept it from being proxied.
+async fn answer(upstream: &Upstream, request: Request<Incoming>) -> Response<Body> {
+    let method = request.method().clone();
+    let uri = request.uri().clone();
+    forward(upstream, request).await.unwrap_or_else(|err| {
+        eprintln!("{method} {uri}: {}", chain(&err));
+        let mut response = Response::new(Either::Left(Full::default()));
+        *response.status_mut() = err.status();
+        response
+    })
+}
 
-    let status = response.status().as_u16();
-    let fields = response.headers();
-    let named = connection_named(
-        fields
-            .get_all(header::CONNECTION)
-            .iter()
-            .filter_map(|value| value.to_str().ok()),
-    );
-    let length = fields
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok()?.trim().parse::<usize>().ok());
-    let page = !no_transform && is_full_page(status, fields);
-    let mut headers = Vec::new();
-    for (name, value) in fields {
-        let name = name.as_str();
-        if is_hop(name, &named) || (page && REWRITTEN.contains(&name)) {
-            continue;
+/// The upstream's answer to `request`, highlighted when it is a full page.
+async fn forward(
+    upstream: &Upstream,
+    mut request: Request<Incoming>,
+) -> Result<Response<Body>, Error> {
+    let upgrade = request.headers().contains_key(header::UPGRADE);
+    let client_side = upgrade.then(|| hyper::upgrade::on(&mut request));
+    let (parts, body) = request.into_parts();
+    let head = parts.method == Method::HEAD;
+
+    // The request upstream
+    let named = connection_named(&parts.headers);
+    let no_transform = parts
+        .headers
+        .get_all(header::CACHE_CONTROL)
+        .iter()
+        .any(forbids);
+    let mut headers = end_to_end(&parts.headers, &named, &[header::ACCEPT_ENCODING.as_str()]);
+    if upgrade && let Some(protocols) = parts.headers.get(header::UPGRADE) {
+        headers.insert(header::UPGRADE, protocols.clone());
+        headers.insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
+    }
+    // The upstream hop is HTTP/1.1, where a body of unknown length has to be chunked, or hyper
+    // sends a `GET` or `HEAD` without it.
+    if body.size_hint().exact().is_none() {
+        headers.insert(
+            header::TRANSFER_ENCODING,
+            HeaderValue::from_static("chunked"),
+        );
+    }
+    if !headers.contains_key(header::HOST) {
+        headers.insert(
+            header::HOST,
+            HeaderValue::from_str(upstream.authority.as_str()).map_err(hyper::http::Error::from)?,
+        );
+    }
+    let path = parts.uri.path_and_query().map_or("/", PathAndQuery::as_str);
+    let mut forwarded = Request::builder()
+        .method(parts.method)
+        .uri(format!("{}{path}", upstream.base))
+        .body(body)?;
+    *forwarded.headers_mut() = headers;
+
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, connect(&upstream.authority))
+        .await
+        .map_err(|_| Error::Timeout)?
+        .map_err(Error::Connect)?;
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
+    tokio::spawn(async move {
+        if let Err(err) = connection.with_upgrades().await {
+            eprintln!("the connection to the upstream failed: {}", chain(&err));
         }
-        let field = tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes())
-            .map_err(|()| Error::Header(name.to_owned()))?;
-        headers.push(field);
+    });
+    let mut response = tokio::time::timeout(RESPONSE_TIMEOUT, sender.send_request(forwarded))
+        .await
+        .map_err(|_| Error::Timeout)??;
+
+    // Switching protocols
+    if response.status() == StatusCode::SWITCHING_PROTOCOLS {
+        let protocol = response.headers().get(header::UPGRADE).cloned();
+        let (Some(client_side), Some(protocol)) = (client_side, protocol) else {
+            return Err(Error::Switch);
+        };
+        let upstream_side = hyper::upgrade::on(&mut response);
+        tokio::spawn(async move {
+            if let Err(err) = tunnel(client_side, upstream_side).await {
+                eprintln!("the upgraded connection failed: {}", chain(&err));
+            }
+        });
+        let (mut parts, _) = response.into_parts();
+        parts.headers = end_to_end(&parts.headers, &connection_named(&parts.headers), &[]);
+        parts.headers.insert(header::UPGRADE, protocol);
+        parts
+            .headers
+            .insert(header::CONNECTION, HeaderValue::from_static("upgrade"));
+        return Ok(Response::from_parts(parts, Either::Left(Full::default())));
     }
-    if page {
-        headers.push(header_of("content-type", "text/html; charset=utf-8"));
-        headers.push(header_of("cache-control", "no-store"));
+
+    let (mut parts, body) = response.into_parts();
+    let named = connection_named(&parts.headers);
+    let page = !no_transform && is_full_page(parts.status, &parts.headers);
+    let dropped: &[&str] = if page { REWRITTEN } else { &[] };
+    parts.headers = end_to_end(&parts.headers, &named, dropped);
+    if !page {
+        // Relay
+        return Ok(Response::from_parts(parts, Either::Right(body)));
     }
-    let status = tiny_http::StatusCode(status);
-    let bodyless = head || matches!(status.0, 204 | 304);
-    if bodyless {
-        // A page's `HEAD` has no length, since the rewrite decides it.
-        let length = if page { None } else { length };
-        return Ok(reply(status, headers, Box::new(std::io::empty()), length));
+
+    // Rewrite
+    parts.headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    parts
+        .headers
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if head {
+        return Ok(Response::from_parts(parts, Either::Left(Full::default())));
     }
-    if !page && let Some(length) = length {
-        let body = Box::new(response.into_body().into_reader());
-        return Ok(reply(status, headers, body, Some(length)));
-    }
-    // A page, or a body of unknown length, arrives whole, or not at all, before anything of it
-    // goes out.
-    let mut bytes = response
-        .body_mut()
-        .with_config()
-        .limit(u64::MAX)
-        .read_to_vec()?;
-    if page {
-        let html = String::from_utf8(bytes).map_err(Error::Encoding)?;
-        bytes = page::highlight_page(&html)?.html.into_bytes();
-    }
-    let length = bytes.len();
-    Ok(reply(
-        status,
-        headers,
-        Box::new(Cursor::new(bytes)),
-        Some(length),
+    let bytes = tokio::time::timeout(PAGE_TIMEOUT, body.collect())
+        .await
+        .map_err(|_| Error::Timeout)??
+        .to_bytes();
+    let html = String::from_utf8(bytes.to_vec()).map_err(Error::Encoding)?;
+    let page = tokio::task::spawn_blocking(move || page::highlight_page(&html)).await??;
+    Ok(Response::from_parts(
+        parts,
+        Either::Left(Full::new(Bytes::from(page.html))),
     ))
 }
 
-/// The response of `status`, `headers` and `body`, which goes out with `Content-Length` when its
-/// `length` is known, whatever its size, a `HEAD`'s included.
-fn reply(
-    status: tiny_http::StatusCode,
-    headers: Vec<tiny_http::Header>,
-    body: Body,
-    length: Option<usize>,
-) -> tiny_http::Response<Body> {
-    tiny_http::Response::new(status, headers, body, length, None).with_chunked_threshold(usize::MAX)
+/// A connection to the upstream at `authority`.
+async fn connect(authority: &Authority) -> std::io::Result<TcpStream> {
+    let host = authority
+        .host()
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    TcpStream::connect((host, authority.port_u16().unwrap_or(80))).await
+}
+
+/// Copies bytes both ways between the client's and the upstream's upgraded connections until
+/// either side closes.
+async fn tunnel(
+    client: hyper::upgrade::OnUpgrade,
+    upstream: hyper::upgrade::OnUpgrade,
+) -> Result<(), TunnelError> {
+    let (client, upstream) = tokio::try_join!(client, upstream)?;
+    tokio::io::copy_bidirectional(&mut TokioIo::new(client), &mut TokioIo::new(upstream)).await?;
+    Ok(())
+}
+
+/// Why an upgraded connection ended early.
+#[derive(Debug, thiserror::Error)]
+enum TunnelError {
+    #[error("a side did not switch protocols")]
+    Upgrade(#[from] hyper::Error),
+    #[error("copying between the sides failed")]
+    Copy(#[from] std::io::Error),
+}
+
+/// The fields of `headers` that cross the proxy: neither hop-by-hop ([`is_hop`]) nor named in
+/// `named`, a message's `Connection` fields, nor in `dropped`.
+fn end_to_end(headers: &HeaderMap, named: &[String], dropped: &[&str]) -> HeaderMap {
+    let mut kept = HeaderMap::with_capacity(headers.len());
+    for (name, value) in headers {
+        if !is_hop(name.as_str(), named) && !dropped.contains(&name.as_str()) {
+            kept.append(name, value.clone());
+        }
+    }
+    kept
 }
 
 /// Whether the upstream's response of `status` with `fields` is a full page the proxy may
 /// highlight: a `200` of exactly `text/html`, in UTF-8 or without a charset, without a content
 /// coding, a range or `Cache-Control: no-transform`.
-fn is_full_page(status: u16, fields: &HeaderMap) -> bool {
+fn is_full_page(status: StatusCode, fields: &HeaderMap) -> bool {
     let mut types = fields.get_all(header::CONTENT_TYPE).iter();
     let html = match (types.next(), types.next()) {
         (Some(value), None) => value.to_str().is_ok_and(is_utf8_html),
@@ -260,11 +360,8 @@ fn is_full_page(status: u16, fields: &HeaderMap) -> bool {
                     .all(|coding| coding.trim().eq_ignore_ascii_case("identity"))
             })
         });
-    let transformable = !fields
-        .get_all(header::CACHE_CONTROL)
-        .iter()
-        .any(|value| value.to_str().map_or(true, forbids));
-    status == 200
+    let transformable = !fields.get_all(header::CACHE_CONTROL).iter().any(forbids);
+    status == StatusCode::OK
         && html
         && identity
         && transformable
@@ -285,16 +382,21 @@ fn is_utf8_html(value: &str) -> bool {
         })
 }
 
-/// Whether a `Cache-Control` value has the `no-transform` directive.
-fn forbids(value: &str) -> bool {
-    value
-        .split(',')
-        .any(|directive| directive.trim().eq_ignore_ascii_case("no-transform"))
+/// Whether a `Cache-Control` value has the `no-transform` directive, or cannot be read.
+fn forbids(value: &HeaderValue) -> bool {
+    value.to_str().map_or(true, |value| {
+        value
+            .split(',')
+            .any(|directive| directive.trim().eq_ignore_ascii_case("no-transform"))
+    })
 }
 
-/// The fields `connections`, the values of a message's `Connection` fields, name, in lowercase.
-fn connection_named<'a>(connections: impl Iterator<Item = &'a str>) -> Vec<String> {
-    connections
+/// The fields a message's `Connection` fields name, in lowercase.
+fn connection_named(headers: &HeaderMap) -> Vec<String> {
+    headers
+        .get_all(header::CONNECTION)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
         .map(|name| name.trim().to_ascii_lowercase())
         .filter(|name| !name.is_empty())
@@ -306,27 +408,6 @@ fn connection_named<'a>(connections: impl Iterator<Item = &'a str>) -> Vec<Strin
 fn is_hop(name: &str, named: &[String]) -> bool {
     HOP.iter().any(|hop| name.eq_ignore_ascii_case(hop))
         || named.iter().any(|hop| name.eq_ignore_ascii_case(hop))
-}
-
-/// A response without a body, of `status`.
-fn empty(status: u16) -> tiny_http::Response<Body> {
-    tiny_http::Response::new(
-        tiny_http::StatusCode(status),
-        Vec::new(),
-        Box::new(std::io::empty()),
-        Some(0),
-        None,
-    )
-}
-
-/// The header `name: value`.
-#[expect(
-    clippy::expect_used,
-    reason = "every caller passes literals, an ASCII name without spaces and an ASCII value"
-)]
-fn header_of(name: &'static str, value: &'static str) -> tiny_http::Header {
-    tiny_http::Header::from_bytes(name.as_bytes(), value.as_bytes())
-        .expect("a literal header is valid")
 }
 
 /// `err` and its causes, one after another.

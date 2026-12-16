@@ -21,12 +21,14 @@ doc = false
 clap.workspace = true
 color-eyre.workspace = true
 html-escape.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 illumine.workspace = true
 illumine-html.workspace = true
 lol_html.workspace = true
 thiserror.workspace = true
-tiny_http.workspace = true
-ureq.workspace = true
+tokio.workspace = true
 
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc.workspace = true
