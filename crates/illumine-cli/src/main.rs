@@ -1,8 +1,6 @@
 //! `illumine`: highlights the code blocks of a static site as code-review highlights code, in a
 //! built site, in a live preview, and with the stylesheet that colors them.
 
-mod console;
-mod css;
 mod page;
 mod serve;
 
@@ -11,8 +9,7 @@ use std::path::PathBuf;
 use clap::Parser as _;
 use color_eyre::eyre;
 use illumine::{Palette, TerminalTheme};
-
-use crate::css::Pair;
+use illumine_html::Pair;
 
 // musl's own allocator serializes every allocation and holds on to freed memory.
 #[cfg(target_env = "musl")]
@@ -109,7 +106,7 @@ fn main() -> eyre::Result<()> {
                     Mode::Dark => themes.dark = theme,
                 }
             }
-            print!("{}", css::stylesheet(code, themes));
+            print!("{}", illumine_html::stylesheet(code, themes));
         }
     }
     Ok(())

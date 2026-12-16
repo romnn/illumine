@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Write HTML from your own Rust code with the new `illumine-html` crate.** It turns illumine's spans and shell sessions into HTML and writes the light and dark stylesheet, as the CLI does; the `illumine` crate itself stays free of HTML for terminal and graphical interfaces. `cargo run` at the workspace root now runs the CLI.
+
 ## v0.2.1
 
 - **Breaking: shell sessions take their colors from `default`, illumine's own terminal theme, unless `--terminal` names others.** Its light variant is Ayu Light with a deeper red and yellow, and its dark variant GitHub Dark High Contrast; `--terminal light="GitHub Light High Contrast"` keeps the old light colors.

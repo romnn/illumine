@@ -8,7 +8,10 @@
 //! included, escaped again.
 //! Each token becomes `<span class="hl-<tone>">`, where `<tone>` is the key of its
 //! [`illumine::Tone`], such as `hl-keyword` or `hl-string`, which `illumine css` colors.
-//! A `console` block is a shell session, which [`crate::console`] writes.
+//! A `console` block is a shell session, which [`illumine_html::shell_session`] writes.
+//! Its SGR escape sequences may also be written as the empty `<span data-sgr="…">` markers a
+//! site generator puts in their place, such as hugo-recto's `terminal` shortcode, which are
+//! turned back into sequences ([`sgr_sequence`]).
 //!
 //! The code element of every block written is marked with `data-illumine`, and a block that
 //! carries it is left as it is, so rewriting twice gives the same page as rewriting once; a
@@ -23,9 +26,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
-use illumine::{Deadline, Span, Syntax};
-
-use crate::console;
+use illumine::{Deadline, Syntax};
 use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
 use lol_html::{EndTagHandler, RewriteStrSettings, element, text};
@@ -39,8 +40,8 @@ const BLOCK_DESCENDANT: &str = r#"pre > code[class*="language-"]:not([data-illum
 /// The attribute that marks the code element of a block written, which [`BLOCK`] leaves out.
 const WRITTEN: &str = "data-illumine";
 
-/// The prefix of a token's class, before its tone's key.
-pub const CLASS_PREFIX: &str = "hl-";
+/// The language of a shell session's block.
+const CONSOLE: &str = "console";
 
 /// How long one block's highlighting may take; what is not highlighted by then stays plain.
 ///
@@ -155,7 +156,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 // The selector also matches a class such as `xlanguage-`.
                 return Ok(());
             };
-            let kind = if language == console::LANGUAGE {
+            let kind = if language == CONSOLE {
                 Kind::Console
             } else {
                 match illumine::resolve_token(&language) {
@@ -182,10 +183,11 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 let source = html_escape::decode_html_entities(&block.source);
                 let deadline = Deadline::after(BLOCK_BUDGET);
                 let html = match block.kind {
-                    Kind::Console => console::markup(&source, deadline),
-                    Kind::Code(syntax) => {
-                        markup(&source, &illumine::highlight(&syntax, &source, deadline))
-                    }
+                    Kind::Console => illumine_html::shell_session(&source, deadline),
+                    Kind::Code(syntax) => illumine_html::code(
+                        &source,
+                        &illumine::highlight(&syntax, &source, deadline),
+                    ),
                     Kind::Unknown => {
                         end.before(&block.source, ContentType::Html);
                         state.unsupported.insert(block.language);
@@ -206,7 +208,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 && matches!(block.kind, Kind::Console)
                 && let Some(sequence) = inner
                     .get_attribute("data-sgr")
-                    .and_then(|parameters| console::sgr_sequence(&parameters))
+                    .and_then(|parameters| sgr_sequence(&parameters))
             {
                 block.source.push_str(&sequence);
             }
@@ -234,44 +236,13 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
     })
 }
 
-/// `text` escaped, every byte of it, with the runs of `lines`, one entry per line as
-/// [`illumine::highlight`] gives them, wrapped in spans of their tones' classes.
-pub fn markup(text: &str, lines: &[Vec<Span>]) -> String {
-    let mut html = String::with_capacity(text.len() * 2);
-    for (number, line) in text.split_inclusive('\n').enumerate() {
-        let mut at = 0;
-        for (range, tone) in lines.get(number).into_iter().flatten() {
-            // Runs are ordered, end within the line and fall on character boundaries; one that
-            // does not leaves the rest of the line plain rather than out of order.
-            let (Some(before), Some(token)) = (line.get(at..range.start), line.get(range.clone()))
-            else {
-                break;
-            };
-            escape(&mut html, before);
-            html.push_str(r#"<span class=""#);
-            html.push_str(CLASS_PREFIX);
-            html.push_str(tone.key());
-            html.push_str(r#"">"#);
-            escape(&mut html, token);
-            html.push_str("</span>");
-            at = range.end;
-        }
-        escape(&mut html, line.get(at..).unwrap_or_default());
-    }
-    html
-}
-
-/// Appends `text` to `html`, its markup characters and quotes escaped.
-pub fn escape(html: &mut String, text: &str) {
-    for letter in text.chars() {
-        match letter {
-            '&' => html.push_str("&amp;"),
-            '<' => html.push_str("&lt;"),
-            '>' => html.push_str("&gt;"),
-            '"' => html.push_str("&quot;"),
-            _ => html.push(letter),
-        }
-    }
+/// The SGR sequence whose parameters a `data-sgr` marker holds, such as `1;31`, or `None` when
+/// they are not an SGR sequence's: digits, `;` and `:` only.
+fn sgr_sequence(parameters: &str) -> Option<String> {
+    parameters
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b':'))
+        .then(|| format!("\x1b[{parameters}m"))
 }
 
 /// Highlights every `.html` file under `dir` in place.
@@ -515,5 +486,14 @@ mod tests {
             contains_substring(r#"<span class="hl-comment">// end</span>"#)
         );
         Ok(())
+    }
+
+    /// A marker's parameters make an SGR sequence only when they are digits and separators.
+    #[gtest]
+    fn reads_markers_of_sgr_sequences_only() {
+        expect_that!(sgr_sequence("1;38:5:2"), some(eq("\x1b[1;38:5:2m")));
+        expect_that!(sgr_sequence(""), some(eq("\x1b[m")));
+        expect_that!(sgr_sequence("1m\x1b[2J"), none());
+        expect_that!(sgr_sequence("?25"), none());
     }
 }

@@ -1,11 +1,10 @@
-//! The stylesheet that colors highlighted pages in a light and a dark palette, and shell
+//! The stylesheet that colors highlighted code in a light and a dark palette, and shell
 //! sessions' output in a light and a dark terminal theme.
 
 use illumine::{Color, Palette, TerminalTheme, Tone};
 use indoc::formatdoc;
 
-use crate::console::ATTRIBUTE_PREFIX;
-use crate::page::CLASS_PREFIX;
+use crate::{ATTRIBUTE_PREFIX, CLASS_PREFIX};
 
 /// A light and a dark theme of one kind.
 #[derive(Debug, Clone, Copy)]
@@ -16,14 +15,24 @@ pub struct Pair<T> {
     pub dark: T,
 }
 
-/// The stylesheet for the `code` palettes and the `terminal` themes: their sources and the full
-/// text of each distinct license, in a `/*!` comment, which minifiers such as Hugo's keep, the
-/// code's background, text and faint text and the terminal's 16 base colors, `--ansi-0` to
-/// `--ansi-15`, as custom properties, each a `light-dark()` of the two themes, then one rule per
-/// tone but plain and one per terminal text attribute.
+/// The stylesheet that colors [`code`](crate::code) in the `code` palettes and
+/// [`shell_session`](crate::shell_session)s' output in the `terminal` themes.
 ///
-/// Headings and strong markup are bold and emphasized markup italic, as well as colored, as
-/// code-review draws them.
+/// It holds, in order:
+///
+/// - the themes' sources and the full text of each distinct license, in a `/*!` comment, which
+///   minifiers keep;
+/// - the code's background, text and faint text, `--code-background`, `--code-text` and
+///   `--code-faint`, and the terminal's 16 base colors, `--ansi-0` to `--ansi-15`, as custom
+///   properties on `:root`, each a `light-dark()` of the two themes;
+/// - one rule per tone but plain, which takes the text color, and one per terminal text
+///   attribute.
+///
+/// The page sets `color-scheme` to pick the mode, and styles its code blocks with the custom
+/// properties.
+/// The comment names the palettes and terminal themes as an `illumine css` command line, where
+/// `default` stands for the light variant in light mode and the dark one in dark mode.
+/// Headings and strong markup are bold and emphasized markup italic, as well as colored.
 #[must_use]
 pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> String {
     let pair = |light: Color, dark: Color| format!("light-dark({light}, {dark})");
@@ -36,8 +45,9 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
     }
     let licenses: Vec<&str> = licenses.into_iter().map(str::trim_end).collect();
     let licenses = licenses.join("\n\n");
-    let mut css = formatdoc! {"
-        /*! Code colors of {light_title} and {dark_title}, from illumine's palettes, and terminal
+    // A notice copied from a source file may hold `*/`, which would end the comment early.
+    let notice = formatdoc! {"
+        Code colors of {light_title} and {dark_title}, from illumine's palettes, and terminal
            colors of {terminal_light_title} and {terminal_dark_title}, from Ghostty's themes; written by
            `illumine css {light_name} {dark_name} --terminal light=\"{terminal_light}\" --terminal dark=\"{terminal_dark}\"`.
            {light_title}: {light_source} ({light_license}).
@@ -45,12 +55,6 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
            {terminal_light_title} and {terminal_dark_title}: {terminal_source} ({terminal_license}).
 
         {licenses}
-
-        */
-        :root {{
-          --code-background: {background};
-          --code-text: {text};
-          --code-faint: {faint};
     ",
         light_title = light.title,
         dark_title = dark.title,
@@ -66,6 +70,16 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
         terminal_dark = terminal.dark.name,
         terminal_source = TerminalTheme::SOURCE,
         terminal_license = TerminalTheme::LICENSE,
+    }
+    .replace("*/", "* /");
+    let mut css = formatdoc! {"
+        /*! {notice}
+        */
+        :root {{
+          --code-background: {background};
+          --code-text: {text};
+          --code-faint: {faint};
+    ",
         background = pair(light.background, dark.background),
         text = pair(light.text, dark.text),
         faint = pair(light.faint, dark.faint),
@@ -211,6 +225,32 @@ mod tests {
         expect_that!(mixed, contains_substring("Apache License"));
         // One rule per tone but plain, and four for the terminal's text attributes
         expect_that!(css.matches(".hl-").count(), eq(Tone::ALL.len() - 1 + 4));
+        Ok(())
+    }
+
+    /// A notice copied from a C source file keeps its stylesheet's comment whole: the `*/` in it
+    /// cannot end the comment before the rules.
+    #[gtest]
+    fn a_notice_cannot_end_the_comment() -> eyre::Result<()> {
+        let mut light = Palette::named("one-light")
+            .ok_or_eyre("the light palette is built in")?
+            .clone();
+        light.license_text = "/* Copyright (c) 2026 Someone */";
+        let dark = Palette::named("one-dark").ok_or_eyre("the dark palette is built in")?;
+        let css = stylesheet(
+            Pair {
+                light: &light,
+                dark,
+            },
+            terminal(),
+        );
+
+        let (comment, rules) = css.split_once("*/").unwrap_or_default();
+        expect_that!(
+            comment,
+            contains_substring("Copyright (c) 2026 Someone * /")
+        );
+        expect_that!(rules, starts_with("\n:root {"));
         Ok(())
     }
 }
