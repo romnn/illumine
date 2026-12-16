@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.0
+
 - **Write HTML from your own Rust code with the new `illumine-html` crate.** It turns illumine's spans and shell sessions into HTML and writes the light and dark stylesheet, as the CLI does; the `illumine` crate itself stays free of HTML for terminal and graphical interfaces. `cargo run` at the workspace root now runs the CLI.
 - **`illumine serve` works in front of any HTTP dev server.** It forwards every method with its body, passes WebSockets through, such as Vite's or mdBook's live reload, and streams responses as they arrive, such as an event stream; only full HTML pages are still read whole and highlighted.
 
