@@ -4,8 +4,7 @@ source = "rose-pine/palette"
 license = "MIT, Copyright (c) mvllow"
 license-file = "rose-pine.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#faf4ed"
 text = "#575279"
@@ -28,7 +27,7 @@ tag = "#56949f"
 escape = "#286983"
 # Markup colors as Helix's rose_pine_dawn theme picks them, links in their
 # targets' color.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#907aa9"
 emphasis = "#575279"
 strong = "#575279"

@@ -21,7 +21,7 @@ illumine-html = { path = "crates/illumine-html" }
 # ABI every grammar crate exposes, from the same repository.
 tree-sitter = "0.27.2"
 tree-sitter-language = "0.1.5"
-# The linked grammar crates, at the versions code-review's formatting proof links, so a consumer's
+# The linked grammar crates, at versions a consumer that links the same grammars can match, so its
 # graph unifies to one package per grammar.
 tree-sitter-go = "0.25"
 tree-sitter-json = "0.24"

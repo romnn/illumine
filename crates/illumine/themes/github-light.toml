@@ -5,8 +5,7 @@ source = "primer/primitives' light theme as github-vscode-theme ships it"
 license = "MIT, Copyright (c) 2018 GitHub Inc."
 license-file = "primer-primitives.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#ffffff"
 text = "#1f2328"
@@ -29,7 +28,7 @@ tag = "#116329"
 escape = "#116329"
 # Markup colors as primer's prettylights picks them.
 # Emphasized and strong text keep the text color; quotes are dimmed.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#0550ae"
 emphasis = "#1f2328"
 strong = "#1f2328"

@@ -5,8 +5,7 @@ source = "nightfox.nvim by EdenEast, lua/nightfox/palette/nightfox.lua"
 license = "MIT, Copyright (c) 2021 James Simpson"
 license-file = "nightfox.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#192330"
 text = "#cdcecf"
@@ -28,7 +27,7 @@ special = "#c94f6d"
 tag = "#9d79d6"
 escape = "#e0c989"
 # Markup colors as Helix's nightfox theme picks them.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#dbc074"
 emphasis = "#d67ad2"
 strong = "#f4a261"

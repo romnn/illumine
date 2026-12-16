@@ -5,8 +5,7 @@ source = "Atom's One Light syntax theme, packages/one-light-syntax/styles/colors
 license = "MIT, Copyright (c) 2016 GitHub Inc."
 license-file = "atom.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#fafafa"
 text = "#383a42"
@@ -28,7 +27,7 @@ special = "#cb7701"
 tag = "#e45649"
 escape = "#0184bc"
 # Markup colors in the roles One Dark gives them.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#e45649"
 emphasis = "#a626a4"
 strong = "#b76b01"

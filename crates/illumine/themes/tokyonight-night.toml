@@ -5,8 +5,7 @@ source = "tokyonight.nvim by folke, lua/tokyonight/colors/night.lua and storm.lu
 license = "Apache-2.0"
 license-file = "tokyonight.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#1a1b26"
 text = "#c0caf5"
@@ -29,7 +28,7 @@ tag = "#f7768e"
 escape = "#bb9af7"
 # Markup colors as Helix's tokyonight theme picks them.
 # Emphasized and strong text keep the text color, as tokyonight.nvim draws them; quotes are dimmed.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#7aa2f7"
 emphasis = "#c0caf5"
 strong = "#c0caf5"

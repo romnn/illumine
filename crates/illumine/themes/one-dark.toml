@@ -4,8 +4,7 @@ source = "Atom's One Dark syntax theme, as onedark.nvim and Zed ship it"
 license = "MIT, Copyright (c) 2016 GitHub Inc."
 license-file = "atom.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#282c34"
 text = "#abb2bf"
@@ -27,7 +26,7 @@ special = "#e5c07b"
 tag = "#e06c75"
 escape = "#56b6c2"
 # Markup colors as Helix's onedark theme picks them.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#e06c75"
 emphasis = "#c678dd"
 strong = "#d19a66"

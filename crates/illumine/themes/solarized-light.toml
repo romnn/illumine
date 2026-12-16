@@ -5,8 +5,7 @@ source = "altercation/solarized by Ethan Schoonover"
 license = "MIT, Copyright (c) 2011 Ethan Schoonover"
 license-file = "solarized.txt"
 
-# The code's background, its plain text and its quietest text, such as line numbers, which
-# code-review's built-in theme of the same name takes too.
+# The code's background, its plain text and its quietest text, such as line numbers.
 [code]
 background = "#fdf6e3"
 text = "#586e75"
@@ -28,7 +27,7 @@ special = "#dc322f"
 tag = "#268bd2"
 escape = "#dc322f"
 # Markup colors as Helix's solarized_light theme picks them.
-# Inserted and deleted lines take code-review's diff text colors.
+# Inserted and deleted lines take the colors of a diff's inserted and deleted text.
 heading = "#268bd2"
 emphasis = "#d33682"
 strong = "#b58900"
