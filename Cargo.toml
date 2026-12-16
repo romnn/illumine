@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# `cargo run` at the root runs the `illumine` CLI; `--workspace` still reaches every crate.
+default-members = ["crates/illumine-cli"]
 
 [workspace.package]
 version = "0.2.1"
@@ -14,6 +16,7 @@ publish = false
 [workspace.dependencies]
 illumine = { path = "crates/illumine" }
 illumine-grammar-sources = { path = "crates/illumine-grammar-sources" }
+illumine-html = { path = "crates/illumine-html" }
 
 # Highlighting.
 # The one tree-sitter runtime in the graph, patched to romnn/tree-sitter below, and the grammar
@@ -55,9 +58,11 @@ sha1_smol = "1.0.1"
 # Kills a timed-out git with its helpers, as one process group.
 rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 
-# CLI.
+# HTML.
 # Reads the escape sequences of a shell session's captured output, as a terminal does.
 anstyle-parse = "1.0.0"
+
+# CLI.
 clap = { version = "4.5", features = ["derive"] }
 color-eyre = "0.6"
 html-escape = "0.3.1"

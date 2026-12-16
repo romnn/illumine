@@ -1,9 +1,6 @@
-//! Shell sessions: `console` blocks, whose commands follow a `$ ` prompt and whose output keeps
-//! the styles of the SGR escape sequences a captured terminal leaves in it.
+//! Shell sessions, whose commands follow a `$ ` prompt and whose output keeps the styles of the
+//! SGR escape sequences a captured terminal leaves in it.
 //!
-//! A block holds those sequences as text, or as the empty `<span data-sgr="…">` markers a site
-//! generator writes in their place, such as hugo-recto's `terminal` shortcode, which the page's
-//! rewriter turns back into sequences ([`sgr_sequence`]).
 //! The text is read as a terminal reads it, with `anstyle-parse`: every escape sequence, and
 //! every control character but tabs and line breaks, is taken out, and the SGR sequences style
 //! the text after them.
@@ -13,34 +10,23 @@
 //! Its `$` is punctuation, `hl-punctuation`, and the rest is highlighted as a `bash` block is.
 //! Every other line is output: its bold, dim, italic and underlined text takes the classes
 //! `hl-ansi-bold` and so on, and its colors are inline styles, an indexed color `N` as
-//! `var(--ansi-N)`, which `illumine css` defines for the 16 base colors, with xterm's color as
-//! the fallback for the others, and a truecolor as itself.
+//! `var(--ansi-N)`, which [`stylesheet`](crate::stylesheet) defines for the 16 base colors, with
+//! xterm's color as the fallback for the others, and a truecolor as itself.
 
 use std::ops::Range;
 
 use anstyle_parse::{DefaultCharAccumulator, Params, ParamsIter, Parser, Perform};
 use illumine::{Color, Deadline};
 
-use crate::page::{CLASS_PREFIX, escape, markup as highlighted};
-
-/// The language of a shell session's block.
-pub const LANGUAGE: &str = "console";
-
-/// The prefix of the classes of a terminal's text attributes, after [`CLASS_PREFIX`].
-pub const ATTRIBUTE_PREFIX: &str = "ansi-";
-
-/// The SGR sequence whose parameters a `data-sgr` marker holds, such as `1;31`, or `None` when
-/// they are not an SGR sequence's: digits, `;` and `:` only.
-pub fn sgr_sequence(parameters: &str) -> Option<String> {
-    parameters
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || matches!(byte, b';' | b':'))
-        .then(|| format!("\x1b[{parameters}m"))
-}
+use crate::{ATTRIBUTE_PREFIX, CLASS_PREFIX, code, escape};
 
 /// The HTML of the shell session `source`: every byte of the text a terminal shows of it,
 /// escaped, its commands highlighted until `deadline` and its output in its styles.
-pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
+///
+/// Escape sequences other than SGR's, and control characters other than tabs and line breaks,
+/// are taken out, so none reaches the page.
+#[must_use]
+pub fn shell_session(source: &str, deadline: Deadline<'_>) -> String {
     let mut parser = Parser::<DefaultCharAccumulator>::default();
     let mut screen = Screen::default();
     for byte in source.bytes() {
@@ -67,7 +53,7 @@ pub fn markup(source: &str, deadline: Deadline<'_>) -> String {
             html.push_str(r#"<span class=""#);
             html.push_str(CLASS_PREFIX);
             html.push_str(r#"punctuation">$</span> "#);
-            html.push_str(&highlighted(
+            html.push_str(&code(
                 command,
                 &illumine::highlight(&bash, command, deadline),
             ));
@@ -381,7 +367,7 @@ mod tests {
     /// output stays plain, even where it would be Bash.
     #[gtest]
     fn highlights_commands_and_leaves_output_plain() {
-        let html = markup(
+        let html = shell_session(
             indoc! {"
                 $ bumpversion show-bump major --dry-run
                 old_version=1.4.2 & <done>
@@ -404,7 +390,7 @@ mod tests {
     /// highlighted with it as one command; the line after it is output again.
     #[gtest]
     fn continues_a_command_after_a_backslash() {
-        let html = markup(
+        let html = shell_session(
             indoc! {r#"
                 $ docker run \
                   --name "web" \
@@ -425,7 +411,7 @@ mod tests {
         );
 
         // A `\\` at the end is an escaped backslash, which ends the command.
-        let html = markup("$ echo a\\\\\nb\n", far());
+        let html = shell_session("$ echo a\\\\\nb\n", far());
         expect_that!(html, ends_with("\nb\n"));
     }
 
@@ -433,7 +419,7 @@ mod tests {
     /// line break stays a CRLF.
     #[gtest]
     fn continues_a_command_across_an_escape_before_its_line_break() {
-        let html = markup("$ ls \\\r\x1b[0m\n  -l\r\nout\r\n", far());
+        let html = shell_session("$ ls \\\r\x1b[0m\n  -l\r\nout\r\n", far());
 
         let expected = indoc! {r#"
             <span class="hl-punctuation">$</span> <span class="hl-function">ls</span> \
@@ -447,7 +433,7 @@ mod tests {
     /// the attributes their classes, until a reset, also across a line break.
     #[gtest]
     fn styles_output_by_its_sgr_sequences() {
-        let html = markup(
+        let html = shell_session(
             indoc! {"
                 \x1b[1;32mok\x1b[0m done \x1b[91;44mbright\x1b[39;49m plain
                 \x1b[3;4mslant\x1b[23m under\x1b[24m \x1b[2mdim\x1b[22m
@@ -473,7 +459,7 @@ mod tests {
     /// attributes.
     #[gtest]
     fn reads_extended_colors() {
-        let html = markup(
+        let html = shell_session(
             "\x1b[58;5;3;38;5;1ma\x1b[38;5;196mb\x1b[38;5;244mc\x1b[38;2;255;3;4md\
              \x1b[38:5:21me\x1b[38:2::1:2:3mf\x1b[0;48;5;22mg\n",
             far(),
@@ -493,7 +479,7 @@ mod tests {
     /// the end.
     #[gtest]
     fn takes_out_every_other_escape() {
-        let html = markup(
+        let html = shell_session(
             indoc! {"
                 \x1b[2K\x1b[1Gprogress\x1b[?25h
                 \x1b]8;;https://example.com\x07link\x1b]8;;\x07
@@ -530,7 +516,7 @@ mod tests {
         for start in ["\x1b", "\x1b[", "\x1b[1;", "\x1b]", "\x1bP", "\x1b[38;5;"] {
             for byte in 0..=0x7f_u8 {
                 let source = format!("a{start}{}b\x1b[31mc\n$ x{start}\n", char::from(byte));
-                let html = markup(&source, far());
+                let html = shell_session(&source, far());
                 expect_that!(
                     leaves_control(&html),
                     eq(false),
@@ -542,21 +528,12 @@ mod tests {
         // draw either
         for letter in '\u{7f}'..='\u{9f}' {
             let source = format!("a{letter}31mb\n$ echo {letter}1m\n");
-            let html = markup(&source, far());
+            let html = shell_session(&source, far());
             expect_that!(
                 leaves_control(&html),
                 eq(false),
                 "{source:?} leaves {html:?}"
             );
         }
-    }
-
-    /// A marker's parameters make an SGR sequence only when they are digits and separators.
-    #[gtest]
-    fn reads_markers_of_sgr_sequences_only() {
-        expect_that!(sgr_sequence("1;38:5:2"), some(eq("\x1b[1;38:5:2m")));
-        expect_that!(sgr_sequence(""), some(eq("\x1b[m")));
-        expect_that!(sgr_sequence("1m\x1b[2J"), none());
-        expect_that!(sgr_sequence("?25"), none());
     }
 }

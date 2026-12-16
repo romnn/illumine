@@ -1,11 +1,10 @@
-//! The stylesheet that colors highlighted pages in a light and a dark palette, and shell
+//! The stylesheet that colors highlighted code in a light and a dark palette, and shell
 //! sessions' output in a light and a dark terminal theme.
 
 use illumine::{Color, Palette, TerminalTheme, Tone};
 use indoc::formatdoc;
 
-use crate::console::ATTRIBUTE_PREFIX;
-use crate::page::CLASS_PREFIX;
+use crate::{ATTRIBUTE_PREFIX, CLASS_PREFIX};
 
 /// A light and a dark theme of one kind.
 #[derive(Debug, Clone, Copy)]
@@ -16,14 +15,22 @@ pub struct Pair<T> {
     pub dark: T,
 }
 
-/// The stylesheet for the `code` palettes and the `terminal` themes: their sources and the full
-/// text of each distinct license, in a `/*!` comment, which minifiers such as Hugo's keep, the
-/// code's background, text and faint text and the terminal's 16 base colors, `--ansi-0` to
-/// `--ansi-15`, as custom properties, each a `light-dark()` of the two themes, then one rule per
-/// tone but plain and one per terminal text attribute.
+/// The stylesheet that colors [`code`](crate::code) in the `code` palettes and
+/// [`shell_session`](crate::shell_session)s' output in the `terminal` themes.
 ///
-/// Headings and strong markup are bold and emphasized markup italic, as well as colored, as
-/// code-review draws them.
+/// It holds, in order:
+///
+/// - the themes' sources and the full text of each distinct license, in a `/*!` comment, which
+///   minifiers keep;
+/// - the code's background, text and faint text, `--code-background`, `--code-text` and
+///   `--code-faint`, and the terminal's 16 base colors, `--ansi-0` to `--ansi-15`, as custom
+///   properties on `:root`, each a `light-dark()` of the two themes;
+/// - one rule per tone but plain, which takes the text color, and one per terminal text
+///   attribute.
+///
+/// The page sets `color-scheme` to pick the mode, and styles its code blocks with the custom
+/// properties.
+/// Headings and strong markup are bold and emphasized markup italic, as well as colored.
 #[must_use]
 pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> String {
     let pair = |light: Color, dark: Color| format!("light-dark({light}, {dark})");

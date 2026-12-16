@@ -99,12 +99,12 @@ tasks:
     build:
         desc: "build all targets"
         cmds:
-            - cargo build --all-targets {{.CLI_ARGS}}
+            - cargo build --workspace --all-targets {{.CLI_ARGS}}
 
     build:release:
         desc: "build all targets in release mode"
         cmds:
-            - cargo build --all-targets --release {{.CLI_ARGS}}
+            - cargo build --workspace --all-targets --release {{.CLI_ARGS}}
 
     goreleaser:
         internal: true
