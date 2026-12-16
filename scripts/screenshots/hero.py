@@ -23,23 +23,18 @@ from playwright.sync_api import sync_playwright
 CODE = """\
 use std::collections::HashMap;
 
-/// Counts how often each word occurs in `text`, ignoring case.
-pub fn word_counts(text: &str) -> HashMap<String, usize> {
+/// Counts each word in `text`, ignoring case.
+fn word_counts(text: &str) -> HashMap<String, usize> {
     let mut counts = HashMap::new();
     for word in text.split_whitespace() {
-        let word = word.trim_matches(|c: char| !c.is_alphanumeric());
-        if word.is_empty() {
-            continue;
-        }
         *counts.entry(word.to_lowercase()).or_insert(0) += 1;
     }
     counts
 }
 
 fn main() {
-    let counts = word_counts("The cat saw the other cat.");
+    let counts = word_counts("The cat saw the other cat");
     assert_eq!(counts["cat"], 2);
-    println!("{counts:?}");
 }"""
 
 PAGE = """<!DOCTYPE html>
