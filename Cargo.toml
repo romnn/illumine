@@ -66,10 +66,13 @@ color-eyre = "0.6"
 html-escape = "0.3.1"
 lol_html = "3.0.3"
 mimalloc = "0.1"
-# The preview proxy: a blocking HTTP server, and a client for the loopback upstream without TLS
-# or compression.
-tiny_http = "0.12"
-ureq = { version = "3.5", default-features = false }
+# The preview proxy: one HTTP/1.1 stack for both of its sides, which streams bodies and switches
+# protocols, on a runtime that keeps endless streams and upgraded connections open side by side;
+# one thread runs the network, and highlighting runs on tokio's blocking threads.
+http-body-util = "0.1.5"
+hyper = { version = "1.8", features = ["client", "http1", "server"] }
+hyper-util = { version = "0.1.17", default-features = false, features = ["tokio"] }
+tokio = { version = "1.48", features = ["io-util", "macros", "net", "rt", "time"] }
 
 # Tests.
 googletest = "0.14"

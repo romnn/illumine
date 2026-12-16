@@ -117,11 +117,14 @@ it is.
 
 ## Live preview
 
-`illumine serve` is a proxy in front of `hugo server` that highlights every page on its way
-through. Hugo keeps its LiveReload port, so reloads keep working:
+`illumine serve` is a proxy in front of a dev server that highlights every page on its way
+through.
+Everything else passes through as it arrives, so live reload keeps working, over a WebSocket or an
+event stream.
+With Hugo, links and live reload point at the proxy:
 
 ```bash
-hugo server --baseURL http://127.0.0.1:1314/ --appendPort=false --liveReloadPort 1313
+hugo server --baseURL http://127.0.0.1:1314/ --appendPort=false --liveReloadPort 1314
 illumine serve --upstream http://127.0.0.1:1313 --listen 127.0.0.1:1314
 ```
 

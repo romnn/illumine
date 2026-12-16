@@ -7,7 +7,7 @@ mod serve;
 use std::path::PathBuf;
 
 use clap::Parser as _;
-use color_eyre::eyre;
+use color_eyre::eyre::{self, WrapErr as _};
 use illumine::{Palette, TerminalTheme};
 use illumine_html::Pair;
 
@@ -27,13 +27,15 @@ enum Command {
         /// The directory the site was built into, such as Hugo's `public`.
         site: PathBuf,
     },
-    /// Serves a live preview through a proxy that highlights every page on its way through.
+    /// Serves a dev server's live preview through a proxy that highlights every page on its way
+    /// through.
     ///
-    /// Run Hugo with its links on the proxy and its LiveReload port named, so reloads keep
-    /// working: `hugo server --baseURL http://127.0.0.1:1314/ --appendPort=false
-    /// --liveReloadPort 1313`.
+    /// Everything else passes through as it arrives, live-reload WebSockets and event streams
+    /// included.
+    /// A site generator that writes absolute links writes them for the proxy, such as Hugo with
+    /// `hugo server --baseURL http://127.0.0.1:1314/ --appendPort=false --liveReloadPort 1314`.
     Serve {
-        /// The site generator's server, such as `http://127.0.0.1:1313`.
+        /// The dev server, such as `http://127.0.0.1:1313`.
         #[arg(long)]
         upstream: String,
         /// The address the proxy listens on, such as `127.0.0.1:1314`.
@@ -70,10 +72,19 @@ fn main() -> eyre::Result<()> {
             }
         }
         Command::Serve { upstream, listen } => {
-            let server = tiny_http::Server::http(&listen)
-                .map_err(|err| eyre::eyre!("failed to listen on {listen}: {err}"))?;
-            println!("highlighting {upstream} on http://{listen}");
-            serve::serve(&server, &upstream);
+            let target = serve::Upstream::parse(&upstream)
+                .ok_or_else(|| eyre::eyre!("{upstream} is not an http:// URL"))?;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?;
+            runtime.block_on(async {
+                let listener = tokio::net::TcpListener::bind(&listen)
+                    .await
+                    .wrap_err_with(|| format!("failed to listen on {listen}"))?;
+                println!("highlighting {upstream} on http://{listen}");
+                serve::serve(listener, target).await?;
+                eyre::Ok(())
+            })?;
         }
         Command::Css {
             light,
