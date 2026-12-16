@@ -341,12 +341,12 @@ Then open <http://127.0.0.1:1314>, the proxy, not Hugo on port 1313.
 
 ## Languages
 
-Highlighted with tree-sitter grammars: Bash, C, C++, CSS, Diff, Dockerfile, EJS, ERB, Go,
-Go templates, Helm, HTML, Java, JavaScript, Jinja, JSON, JSONC, Lua, Make, Markdown, PowerShell,
-Python, Ruby, Rust, TOML, TSX, Twig, TypeScript and YAML.
+Highlighted with tree-sitter grammars: Bash, C, C++, CEL, CSS, Diff, Dockerfile, EJS, ERB, Go,
+Go templates, hellnah policies, Helm, HTML, Java, JavaScript, Jinja, JSON, JSON-LD, JSON5, JSONC,
+Just, Lua, Make, Markdown, PowerShell, Python, Ruby, Rust, TOML, TSX, Twig, TypeScript and YAML.
 
 Any other language that [bat](https://github.com/sharkdp/bat) supports is highlighted with bat's
-syntax for it.
+syntax for it, such as HCL with its Terraform syntax, Nomad's job files included.
 
 ## Shell sessions
 

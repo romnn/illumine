@@ -10,7 +10,7 @@ use tree_house::highlighter::Highlighter;
 use tree_house::{Budget, LanguageLoader, OwnedInjectionLanguageMarker, UnresolvedInjection};
 
 use super::Deadline;
-use super::languages::{BAT_MARKER, Languages, PLAIN_MARKER};
+use super::languages::{BAT_MARKER, Languages, PLAIN_MARKER, document_token};
 use super::registry::Engine;
 use super::tones::Tone;
 use super::{Run, Runs, bat};
@@ -182,7 +182,7 @@ fn bat_syntax(
     }
     match marker {
         OwnedInjectionLanguageMarker::Name(token) | OwnedInjectionLanguageMarker::Match(token) => {
-            bat::by_token(token.trim())
+            bat::by_token(document_token(token))
         }
         OwnedInjectionLanguageMarker::Filename(path) => bat::by_path(path.trim()),
         OwnedInjectionLanguageMarker::Shebang(interpreter) => bat::by_interpreter(interpreter),

@@ -450,6 +450,45 @@ fn json_tokens() {
     );
 }
 
+/// JSON-LD, on JSON's grammar: its `@` keywords stand apart from ordinary keys.
+#[test]
+fn json_ld_tokens() {
+    let text = indoc! {r#"
+        {"@context": "https://schema.org", "name": "a"}
+    "#};
+    expect_tones(
+        "site/person.jsonld",
+        text,
+        &tree("json-ld"),
+        &[
+            (r#""⟨@context⟩""#, Tone::Keyword),
+            (r#""name""#, Tone::Property),
+            (r#": ⟨"a"⟩"#, Tone::String),
+        ],
+    );
+}
+
+/// JSON5: unquoted keys, single-quoted strings, comments and trailing commas.
+#[test]
+fn json5_tokens() {
+    let text = indoc! {"
+        // c
+        {key: 'value', n: 1, ok: true,}
+    "};
+    expect_tones(
+        "config.json5",
+        text,
+        &tree("json5"),
+        &[
+            ("// c", Tone::Comment),
+            ("key", Tone::Property),
+            ("'value'", Tone::String),
+            ("1", Tone::Constant),
+            ("true", Tone::Constant),
+        ],
+    );
+}
+
 /// TOML, which Helix gives no locals: tables, keys and values.
 #[test]
 fn toml_tokens() {
@@ -469,6 +508,60 @@ fn toml_tokens() {
             ("# the name", Tone::Comment),
             ("version = ⟨1⟩", Tone::Constant),
         ],
+    );
+}
+
+/// A hellnah policy file reads as TOML whose `when` values are CEL, under a bare or a quoted
+/// key and in one-line and multi-line strings, their quotes still TOML's; a basic string with an
+/// escape stays a string, and the same text in another TOML file is one too.
+#[test]
+fn hellnah_policies_highlight_their_when_values_as_cel() {
+    let text = indoc! {r#"
+        [[rule]]
+        name = "no force push"
+        when = 'command.name == "git" && "--force" in command.args'
+
+        [[rule]]
+        when = """
+        size(command.args) > 2"""
+
+        [[rule]]
+        "when" = 'read_only'
+
+        [[rule]]
+        when = '''
+        cwd.matches("^/tmp")'''
+
+        [[rule]]
+        when = "flag(\"--squash\")"
+    "#};
+    expect_tones(
+        "config/hellnah/policy.toml",
+        text,
+        &tree("hellnah"),
+        &[
+            ("[[⟨rule⟩", Tone::Type),
+            ("⟨when⟩ = '", Tone::Property),
+            ("⟨'⟩command", Tone::String),
+            ("'⟨command⟩.name", Tone::Type),
+            ("command.⟨name⟩", Tone::Property),
+            ("⟨==⟩", Tone::Operator),
+            (r#"== ⟨"git"⟩"#, Tone::String),
+            (r#""--force" ⟨in⟩"#, Tone::Keyword),
+            ("⟨size⟩(", Tone::Function),
+            ("> ⟨2⟩", Tone::Constant),
+            (r#"2⟨"""⟩"#, Tone::String),
+            ("'⟨read_only⟩'", Tone::Property),
+            ("⟨matches⟩(", Tone::Function),
+            (")⟨'''⟩", Tone::String),
+            ("⟨flag⟩(", Tone::String),
+        ],
+    );
+    expect_tones(
+        "config/policy.toml",
+        text,
+        &tree("toml"),
+        &[("'command.⟨name⟩", Tone::String), ("⟨size⟩(", Tone::String)],
     );
 }
 
@@ -766,6 +859,54 @@ fn make_tokens() {
     );
 }
 
+/// A Justfile: settings, recipes and their dependencies, and recipe lines injected as Bash
+/// by default, and as the shell `set shell` names in quotes, in either tier.
+#[test]
+fn just_tokens() {
+    let text = indoc! {r#"
+        set dotenv-load
+        # Builds it.
+        build target: lint
+            echo "{{target}}"
+    "#};
+    expect_tones(
+        "justfile",
+        text,
+        &tree("just"),
+        &[
+            ("set", Tone::Keyword),
+            ("# Builds it.", Tone::Comment),
+            ("build", Tone::Function),
+            ("build ⟨target⟩", Tone::Parameter),
+            ("lint", Tone::Function),
+            ("echo", Tone::Function),
+            ("{{", Tone::Punctuation),
+        ],
+    );
+    let text = indoc! {r#"
+        set shell := ["bash", "-c"]
+        build:
+            echo hi
+    "#};
+    expect_tones(
+        "justfile",
+        text,
+        &tree("just"),
+        &[(r#""bash""#, Tone::String), ("echo", Tone::Function)],
+    );
+    let text = indoc! {r#"
+        set shell := ["fish", "-c"]
+        build:
+            echo hi
+    "#};
+    expect_tones(
+        "justfile",
+        text,
+        &tree("just"),
+        &[(r#""fish""#, Tone::String), ("echo", Tone::Function)],
+    );
+}
+
 /// Lua: a parameter in the body.
 #[test]
 fn lua_tokens() {
@@ -886,6 +1027,29 @@ fn sql_tokens() {
     );
 }
 
+/// HCL is in the bat tier through its registry row, as bat's Terraform syntax, Nomad's job
+/// files included.
+#[test]
+fn hcl_tokens() {
+    let text = indoc! {r#"
+        job "web" {
+          count = 2 # c
+        }
+    "#};
+    expect_tones(
+        "deploy/web.nomad",
+        text,
+        &bat("Terraform"),
+        &[
+            ("job", Tone::Type),
+            (r#""web""#, Tone::String),
+            ("count", Tone::Plain),
+            ("2", Tone::Constant),
+            ("# c", Tone::Comment),
+        ],
+    );
+}
+
 /// Kotlin, which only bat knows, found by its extension.
 #[test]
 fn kotlin_tokens() {
@@ -990,6 +1154,27 @@ fn json_with_comments_is_detected_apart_from_json() {
     }
     for path in ["config/settings.json", "web/package.json"] {
         assert_eq!(syntax(path), tree("json"), "{path}");
+    }
+}
+
+/// JSON-LD, JSON5, Justfiles under every name Helix gives them, and HCL, Nomad's job files
+/// among it, are each found by their row's detection.
+#[test]
+fn json_variants_justfiles_and_hcl_are_detected() {
+    let syntax = |path: &str| resolve(path, "").syntax;
+    assert_eq!(syntax("site/person.jsonld"), tree("json-ld"));
+    assert_eq!(syntax("config/app.json5"), tree("json5"));
+    for path in [
+        "justfile",
+        "Justfile",
+        "tools/.justfile",
+        "tools/.Justfile",
+        "tools/release.just",
+    ] {
+        assert_eq!(syntax(path), tree("just"), "{path}");
+    }
+    for path in ["deploy/web.nomad", "infra/main.tf", "infra/vars.hcl"] {
+        assert_eq!(syntax(path), bat("Terraform"), "{path}");
     }
 }
 
@@ -1255,6 +1440,31 @@ fn malformed_input_still_highlights() {
     assert_eq!(analyzed("odd.rs", controls).len(), 1);
 }
 
+/// A deeply nested file, such as a notebook of 100,000 nested arrays, highlights on a thread
+/// with a 2 MiB stack without overflowing it.
+///
+/// It runs under a deadline of two seconds, since highlighting a file this deep in full takes
+/// minutes in a debug build.
+#[test]
+fn deep_nesting_highlights_without_overflowing_the_stack() {
+    let depth = 100_000;
+    let text = format!(r#"{{"cells": {}{}}}"#, "[".repeat(depth), "]".repeat(depth));
+    let lines = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024)
+        .spawn(move || {
+            let resolved = resolve("deep.ipynb", &text);
+            highlight(
+                &resolved.syntax,
+                &text,
+                Deadline::after(Duration::from_secs(2)),
+            )
+        })
+        .unwrap()
+        .join()
+        .expect("highlighting returns instead of overflowing the stack");
+    assert_eq!(lines.len(), 1);
+}
+
 /// A deadline that has passed leaves every tier plain.
 #[test]
 fn a_spent_budget_leaves_the_text_plain() {
@@ -1392,6 +1602,12 @@ fn fence_names_resolve_as_injections_do() {
         "by an alias, ignoring case"
     );
     assert_eq!(resolve_token(" toml "), tree("toml"));
+    assert_eq!(
+        resolve_token(r#""bash""#),
+        tree("bash"),
+        "without the quotes of a string literal"
+    );
+    assert_eq!(resolve_token("'kotlin'"), bat("Kotlin"));
     assert_eq!(resolve_token("jinja"), tree("jinja"));
     assert_eq!(
         resolve_token("sql"),
@@ -1407,12 +1623,16 @@ fn fence_names_resolve_as_injections_do() {
 }
 
 /// The scopes key is the selected row's linked grammar before its tier picks an engine, so
-/// JSON with comments keeps JSON's, and nothing else has one.
+/// JSON with comments and JSON-LD keep JSON's, hellnah's policies TOML's, Markdown has its
+/// crate's, and nothing else has one.
 #[test]
 fn scopes_name_the_rows_linked_grammar() {
     assert_eq!(resolve("web/tsconfig.json", "{}").scopes, Some("json"));
     assert_eq!(resolve("src/lib.rs", "").scopes, Some("rust"));
     assert_eq!(resolve("web/app.jsx", "").scopes, Some("javascript"));
+    assert_eq!(resolve("site/person.jsonld", "{}").scopes, Some("json"));
+    assert_eq!(resolve("hellnah/policy.toml", "").scopes, Some("toml"));
+    assert_eq!(resolve("README.md", "").scopes, Some("markdown"));
     assert_eq!(resolve("build.sh", "").scopes, None, "a fetched grammar");
     assert_eq!(resolve("Main.kt", "").scopes, None, "a bat syntax");
     assert_eq!(resolve("config.json.j2", "{}").scopes, None, "a template");
