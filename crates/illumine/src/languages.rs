@@ -163,15 +163,14 @@ impl Languages {
         })
     }
 
-    /// The row a document's name for a language selects, such as a Markdown fence's `py`, as
-    /// [`document_token`] reads it: by name or alias, then by the injection regex that matches
-    /// it whole.
+    /// The row a document's name for a language selects, such as a Markdown fence's `py`: by
+    /// name or alias, then by the injection regex that matches it whole.
     ///
     /// Helix finds the longest match anywhere in the name, which works when every language has
     /// a row; with most languages in the bat tier it would read `csharp` as C, so the regexes
     /// must match the whole name and anything else is left to bat.
     pub(super) fn by_token(&self, token: &str) -> Option<usize> {
-        let token = document_token(token);
+        let token = token.trim();
         self.by_name(token).or_else(|| {
             self.matchers
                 .iter()
@@ -258,17 +257,6 @@ impl Languages {
             .iter()
             .position(|row| row.detection.shebangs.contains(&interpreter))
     }
-}
-
-/// A document's name for a language as both tiers read it: trimmed, and without one pair of
-/// quotes around it, since a query may take it from a string literal, as Just's injections take
-/// `"bash"` from `set shell := ["bash", "-c"]`.
-pub(super) fn document_token(token: &str) -> &str {
-    let token = token.trim();
-    ['"', '\'']
-        .into_iter()
-        .find_map(|quote| token.strip_prefix(quote)?.strip_suffix(quote))
-        .unwrap_or(token)
 }
 
 impl LanguageLoader for Languages {

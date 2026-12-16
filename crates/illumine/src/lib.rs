@@ -487,7 +487,7 @@ fn row_data(languages: &Languages, index: usize) -> Option<Data> {
 fn resolve_token_in(languages: &Languages, token: &str) -> Syntax {
     match languages.by_token(token) {
         Some(index) => languages.row(index).map_or(Syntax::Plain, row_syntax),
-        None => bat::by_token(languages::document_token(token))
+        None => bat::by_token(token.trim())
             .map_or(Syntax::Plain, |found| Syntax::Bat(found.name.clone())),
     }
 }

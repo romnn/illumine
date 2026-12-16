@@ -512,8 +512,8 @@ fn toml_tokens() {
 }
 
 /// A hellnah policy file reads as TOML whose `when` values are CEL, under a bare or a quoted
-/// key and in one-line and multi-line strings, their quotes still TOML's; a basic string with an
-/// escape stays a string, and the same text in another TOML file is one too.
+/// key and in one-line and multi-line strings of all four kinds, their quotes still TOML's; a
+/// basic string with an escape stays a string, and the same text in another TOML file is one too.
 #[test]
 fn hellnah_policies_highlight_their_when_values_as_cel() {
     let text = indoc! {r#"
@@ -531,6 +531,9 @@ fn hellnah_policies_highlight_their_when_values_as_cel() {
         [[rule]]
         when = '''
         cwd.matches("^/tmp")'''
+
+        [[rule]]
+        when = "int(command.argc) >= 7"
 
         [[rule]]
         when = "flag(\"--squash\")"
@@ -554,6 +557,9 @@ fn hellnah_policies_highlight_their_when_values_as_cel() {
             ("'⟨read_only⟩'", Tone::Property),
             ("⟨matches⟩(", Tone::Function),
             (")⟨'''⟩", Tone::String),
+            (r#"⟨"⟩int("#, Tone::String),
+            ("⟨int⟩(", Tone::Function),
+            (">= ⟨7⟩", Tone::Constant),
             ("⟨flag⟩(", Tone::String),
         ],
     );
@@ -561,7 +567,11 @@ fn hellnah_policies_highlight_their_when_values_as_cel() {
         "config/policy.toml",
         text,
         &tree("toml"),
-        &[("'command.⟨name⟩", Tone::String), ("⟨size⟩(", Tone::String)],
+        &[
+            ("'command.⟨name⟩", Tone::String),
+            ("⟨size⟩(", Tone::String),
+            (">= ⟨7⟩", Tone::String),
+        ],
     );
 }
 
@@ -860,7 +870,7 @@ fn make_tokens() {
 }
 
 /// A Justfile: settings, recipes and their dependencies, and recipe lines injected as Bash
-/// by default, and as the shell `set shell` names in quotes, in either tier.
+/// by default; a `set shell` leaves them plain, since its quoted name is not a language.
 #[test]
 fn just_tokens() {
     let text = indoc! {r#"
@@ -883,27 +893,22 @@ fn just_tokens() {
             ("{{", Tone::Punctuation),
         ],
     );
+    // A quoted shell name is not a language, so the recipes are not injected as any shell.
     let text = indoc! {r#"
         set shell := ["bash", "-c"]
         build:
-            echo hi
+            test -f x; and echo hi
     "#};
     expect_tones(
         "justfile",
         text,
         &tree("just"),
-        &[(r#""bash""#, Tone::String), ("echo", Tone::Function)],
-    );
-    let text = indoc! {r#"
-        set shell := ["fish", "-c"]
-        build:
-            echo hi
-    "#};
-    expect_tones(
-        "justfile",
-        text,
-        &tree("just"),
-        &[(r#""fish""#, Tone::String), ("echo", Tone::Function)],
+        &[
+            (r#""bash""#, Tone::String),
+            ("test", Tone::Plain),
+            ("⟨and⟩ echo", Tone::Plain),
+            ("echo", Tone::Plain),
+        ],
     );
 }
 
@@ -1440,29 +1445,58 @@ fn malformed_input_still_highlights() {
     assert_eq!(analyzed("odd.rs", controls).len(), 1);
 }
 
+/// A quoted name is not the language it quotes: a C++ raw string whose delimiter is `'sql'`
+/// stays a C++ string, and a Markdown fence labelled `'sql'` is not SQL.
+#[test]
+fn quoted_injection_names_are_not_languages() {
+    expect_tones(
+        "query.cpp",
+        indoc! {r#"
+            auto q = R"'sql'(select 1)'sql'";
+        "#},
+        &tree("cpp"),
+        &[("(⟨select 1⟩)", Tone::String)],
+    );
+    expect_tones(
+        "README.md",
+        indoc! {"
+            ```'sql'
+            select 1
+            ```
+        "},
+        &tree("markdown"),
+        &[("select 1", Tone::Raw)],
+    );
+}
+
 /// A deeply nested file, such as a notebook of 100,000 nested arrays, highlights on a thread
 /// with a 2 MiB stack without overflowing it.
 ///
 /// It runs under a deadline of two seconds, since highlighting a file this deep in full takes
 /// minutes in a debug build.
+/// The parse takes well under half a second of it, so the key before the arrays is highlighted
+/// as JSON's, which shows the text went through the grammar rather than staying plain.
 #[test]
 fn deep_nesting_highlights_without_overflowing_the_stack() {
     let depth = 100_000;
     let text = format!(r#"{{"cells": {}{}}}"#, "[".repeat(depth), "]".repeat(depth));
-    let lines = std::thread::Builder::new()
+    let (syntax, lines) = std::thread::Builder::new()
         .stack_size(2 * 1024 * 1024)
         .spawn(move || {
             let resolved = resolve("deep.ipynb", &text);
-            highlight(
+            let lines = highlight(
                 &resolved.syntax,
                 &text,
                 Deadline::after(Duration::from_secs(2)),
-            )
+            );
+            (resolved.syntax, lines)
         })
         .unwrap()
         .join()
         .expect("highlighting returns instead of overflowing the stack");
-    assert_eq!(lines.len(), 1);
+    assert_eq!(syntax, tree("json"));
+    // The key `"cells"` is bytes 1 to 8 of the one line.
+    assert_eq!(tone_at(&lines, 0, 2), Tone::Property);
 }
 
 /// A deadline that has passed leaves every tier plain.
@@ -1603,11 +1637,10 @@ fn fence_names_resolve_as_injections_do() {
     );
     assert_eq!(resolve_token(" toml "), tree("toml"));
     assert_eq!(
-        resolve_token(r#""bash""#),
-        tree("bash"),
-        "without the quotes of a string literal"
+        resolve_token("'sql'"),
+        Syntax::Plain,
+        "a quoted name is not the language it quotes"
     );
-    assert_eq!(resolve_token("'kotlin'"), bat("Kotlin"));
     assert_eq!(resolve_token("jinja"), tree("jinja"));
     assert_eq!(
         resolve_token("sql"),
