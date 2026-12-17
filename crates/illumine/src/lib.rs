@@ -28,7 +28,8 @@
 //!
 //! The build script compiles the tree-house tier's grammars beyond the linked grammar crates,
 //! fetched with `git` at the revisions Helix pins, and embeds Helix's queries (MPL-2.0) at the
-//! manifest's commit, unmodified, apart from Jinja's and hellnah's, which are illumine's own.
+//! manifest's commit, unmodified, apart from Jinja's, hellnah's and tmux's, which are illumine's
+//! own.
 //! It looks for them in this order:
 //!
 //! 1. `$ILLUMINE_GRAMMARS_DIR/<name>`, prepared sources, such as those
@@ -139,8 +140,9 @@ impl Resolved {
 /// 1. chezmoi's shared templates, Go templates under `.chezmoitemplates` whatever their names,
 ///    then a template row's extension as the file's last, such as `.j2`;
 /// 2. the registry's exact file names, globs, then extensions (`.h` is C);
-/// 3. bat's syntaxes by file name and extension;
-/// 4. chezmoi's target name, for a chezmoi source such as `dot_zshrc`;
+/// 3. chezmoi's target name, for a chezmoi source such as `dot_zshrc`, so that bat does not read
+///    `dot_tmux.conf` as an nginx `.conf`;
+/// 4. bat's syntaxes by file name and extension;
 /// 5. the registry's interpreters, from a `#!` first line, `/usr/bin/env -S` and versions such as
 ///    `python3.12` read as Helix reads them, and `env`'s arguments as `env` reads them;
 /// 6. bat's syntaxes by first line, `#!` lines included;
@@ -293,9 +295,6 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
         }
         None => {}
     }
-    if let Some(found) = bat::by_path(path) {
-        return of_bat(found);
-    }
     // By chezmoi's target name
     if let Some(data) =
         chezmoi::source(path).and_then(|source| chezmoi_data(languages, &source, text, Some(text)))
@@ -306,6 +305,9 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
             Data::Plain => None,
         }
         .unwrap_or(Resolved::PLAIN);
+    }
+    if let Some(found) = bat::by_path(path) {
+        return of_bat(found);
     }
     // By first line
     let interpreter = text.lines().next().and_then(languages::interpreter);

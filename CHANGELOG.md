@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Highlight tmux configuration with a tmux grammar instead of Bash.** `.tmux.conf`, `tmux.conf` and `.conf` files in a `tmux` folder, such as `~/.config/tmux/tmux.conf`, are tmux's, and so is chezmoi's `dot_tmux.conf`, since a chezmoi source's target name now decides before bat's syntaxes read its own name, which took `.conf` for nginx; the shell commands they run are Bash, and their formats are strings, since illumine has no grammar for tmux's format language.
+
 ## v0.4.0
 
 - **Breaking: a `Deadline` counts the highlighting thread's CPU time instead of wall time, so a busy machine makes highlighting slower but never leaves a file plain.** It counts from its creation on the thread that creates it and cannot move to another, so create it on the thread that highlights. tree-house and bat's syntaxes now spend one budget, and `Deadline::remaining` and `Deadline::instant` are gone: check `Deadline::expired` instead. The thread's CPU clock is read on Linux, macOS and Windows, the targets illumine supports.

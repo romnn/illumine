@@ -102,8 +102,9 @@ pub fn notices() -> String {
 
         illumine compiles these grammars from the revisions Helix pins, apart from jinja's, which
         is illumine's fork of cathaysia/tree-sitter-jinja without Jinja's optional line syntax,
-        under upstream's license. illumine highlights Jinja with queries of its own, derived from
-        the jinja grammar's and under its license, the Apache License, Version 2.0. Their
+        under upstream's license, and tmux's, which Helix does not have. illumine highlights
+        Jinja and tmux with queries of their own, derived from each grammar's and under its
+        license: the Apache License, Version 2.0, for jinja and the MIT License for tmux. Their
         licenses follow, each under the grammar's repository and revision.
     "});
     for license in LICENSES {

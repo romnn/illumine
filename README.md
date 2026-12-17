@@ -41,7 +41,7 @@
     <br /><br />
 </p>
 
-`illumine` highlights source code. It parses 29 languages with tree-sitter grammars and
+`illumine` highlights source code. It parses 35 languages with tree-sitter grammars and
 highlighting queries, most of them from [Helix](https://helix-editor.com), and many more with
 [bat's syntaxes](https://github.com/sharkdp/bat).
 For each line of code, it returns spans: byte ranges tagged with a tone, such as keyword, string
@@ -345,7 +345,8 @@ Then open <http://127.0.0.1:1314>, the proxy, not Hugo on port 1313.
 
 Highlighted with tree-sitter grammars: Bash, C, C++, CEL, CSS, Diff, Dockerfile, EJS, ERB, Go,
 Go templates, hellnah policies, Helm, HTML, Java, JavaScript, Jinja, JSON, JSON-LD, JSON5, JSONC,
-Just, Lua, Make, Markdown, PowerShell, Python, Ruby, Rust, TOML, TSX, Twig, TypeScript and YAML.
+Just, Lua, Make, Markdown, PowerShell, Python, Ruby, Rust, tmux configuration, TOML, TSX, Twig,
+TypeScript and YAML.
 
 Any other language that [bat](https://github.com/sharkdp/bat) supports is highlighted with bat's
 syntax for it, such as HCL with its Terraform syntax, Nomad's job files included.

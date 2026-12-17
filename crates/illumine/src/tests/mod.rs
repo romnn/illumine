@@ -576,6 +576,77 @@ fn hellnah_policies_highlight_their_when_values_as_cel() {
     );
 }
 
+/// tmux's configuration takes the tmux grammar: commands are keywords, flags and option names
+/// special, formats strings even across a `\` continuation, `|` a key rather than Bash's pipe,
+/// and a shell command Bash, while a comment after all of them stays a comment.
+#[test]
+fn tmux_configuration_highlights_its_commands_and_runs_bash() {
+    let text = indoc! {r"
+        # Status line: the prefix marker, then the clock.
+        set -g status-right '#{?client_prefix,#[reverse] PREFIX #[default],}%H:%M'
+        set -g mouse on
+        set -g pane-border-format \
+          '#{?#{pane_active},#[bold],}#{pane_index} #{pane_current_command}'
+        bind | split-window -h
+        bind r run-shell 'tmux source-file ~/.tmux.conf && echo reloaded'
+        # A comment that says if, then and done stays a comment.
+        set -g history-limit 50000
+    "};
+    expect_tones(
+        ".tmux.conf",
+        text,
+        &tree("tmux"),
+        &[
+            (
+                "# Status line: the prefix marker, then the clock.",
+                Tone::Comment,
+            ),
+            ("⟨set⟩ -g status-right", Tone::Keyword),
+            ("set ⟨-g⟩ status-right", Tone::Special),
+            ("-g ⟨status-right⟩", Tone::Special),
+            (
+                "'#{?client_prefix,#[reverse] PREFIX #[default],}%H:%M'",
+                Tone::String,
+            ),
+            ("mouse ⟨on⟩", Tone::String),
+            (r"pane-border-format ⟨\⟩", Tone::Plain),
+            (
+                "'#{?#{pane_active},#[bold],}#{pane_index} #{pane_current_command}'",
+                Tone::String,
+            ),
+            ("bind ⟨|⟩", Tone::String),
+            ("⟨split-window⟩", Tone::Keyword),
+            ("⟨run-shell⟩", Tone::Keyword),
+            ("run-shell ⟨'⟩", Tone::String),
+            ("'⟨tmux⟩ source-file", Tone::Function),
+            ("⟨&&⟩", Tone::Operator),
+            ("⟨echo⟩", Tone::Function),
+            (
+                "# A comment that says if, then and done stays a comment.",
+                Tone::Comment,
+            ),
+            ("history-limit ⟨50000⟩", Tone::String),
+        ],
+    );
+}
+
+/// tmux's configuration is found by its file names, by a `.conf` file in a `tmux` folder, and as
+/// chezmoi's source of `.tmux.conf`, ahead of Bash, whose row Helix gives the names.
+#[test]
+fn tmux_configuration_is_detected() {
+    for path in [
+        ".tmux.conf",
+        "home/.tmux.conf",
+        "etc/tmux.conf",
+        "home/.config/tmux/tmux.conf",
+        "home/.config/tmux/theme.conf",
+        "dotfiles/dot_tmux.conf",
+    ] {
+        assert_eq!(resolve(path, "").syntax, tree("tmux"), "{path}");
+    }
+    assert_eq!(resolve("home/.bashrc", "").syntax, tree("bash"));
+}
+
 /// Bash: an expansion inside a string resets to plain, as Helix's `@none` asks.
 #[test]
 fn bash_tokens() {

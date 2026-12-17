@@ -202,6 +202,8 @@ rev = "9f2b65da14c216df53933748e489db0f11121464"
 sources = ["parser.c"]
 license = "Apache-2.0"
 
+# Locked without Helix's `.tmux.conf` and `tmux.conf`, which are tmux's here, so sync would hand
+# them back.
 [[language]]
 name = "bash"
 tier = "tree-house"
@@ -214,22 +216,44 @@ extensions = [
   "bashrc_Apple_Terminal", "zshrc_Apple_Terminal",
 ]
 filenames = [
-  ".tmux.conf", "tmux.conf", ".sh_history", ".bash_history", ".bash_login", ".bash_logout",
-  ".bash_profile", ".bashrc", ".profile", ".zshenv", ".zlogin", ".zlogout", ".zprofile", ".zshrc",
-  ".zimrc", "APKBUILD", ".bash_aliases", "bash_completion", ".Renviron", ".xprofile", ".xsession",
-  ".xsessionrc", ".yashrc", ".yash_profile", ".hushlogin", ".xinitrc", "xinitrc", ".xserverrc",
-  "xserverrc", "direnvrc",
+  ".sh_history", ".bash_history", ".bash_login", ".bash_logout", ".bash_profile", ".bashrc",
+  ".profile", ".zshenv", ".zlogin", ".zlogout", ".zprofile", ".zshrc", ".zimrc", "APKBUILD",
+  ".bash_aliases", "bash_completion", ".Renviron", ".xprofile", ".xsession", ".xsessionrc",
+  ".yashrc", ".yash_profile", ".hushlogin", ".xinitrc", "xinitrc", ".xserverrc", "xserverrc",
+  "direnvrc",
 ]
 globs = [
   "i3/config", "sway/config", "bash-completion/completions/*", "bash_completion.d/*",
   "bin/activate",
 ]
 shebangs = ["sh", "bash", "dash", "zsh"]
+locked = ["filenames"]
 
 [language.grammar]
 git = "https://github.com/tree-sitter/tree-sitter-bash"
 rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
 sources = ["parser.c", "scanner.c"]
+license = "MIT"
+
+# tmux's configuration, which Helix highlights as Bash, which misreads tmux's syntax, such as the
+# key of `bind |` as a pipe. Helix has no tmux row, so sync leaves this one as it is.
+# The grammar's repository commits its generated parser only to its `main` branch, which its CI
+# force-pushes, so the pin is a commit of that branch.
+# Its queries are illumine's, taken from the grammar's own; the shell commands it runs are Bash,
+# and its formats inject `tmuxf`, which has no grammar here, so they stay strings.
+[[language]]
+name = "tmux"
+tier = "tree-house"
+queries = "tmux"
+local-queries = true
+injection-regex = "tmux"
+filenames = [".tmux.conf", "tmux.conf"]
+globs = ["tmux/*.conf"]
+
+[language.grammar]
+git = "https://github.com/Freed-Wu/tree-sitter-tmux"
+rev = "aefc10952f29591208623f8c5e28885fcdbc1379"
+sources = ["parser.c"]
 license = "MIT"
 
 # Markdown and its inline grammar come from the tree-sitter-md crate, which code-review's
