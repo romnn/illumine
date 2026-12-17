@@ -24,6 +24,8 @@ pub const LINKED: &[&str] = &[
     "go",
     "json",
     "toml",
+    "markdown",
+    "markdown.inline",
 ];
 
 /// Helix's repository, whose queries illumine embeds at the manifest's `helix` commit.

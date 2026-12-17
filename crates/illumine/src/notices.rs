@@ -31,6 +31,11 @@ const LINKED: &[Linked] = &[
         text: include_str!("../licenses/tree-sitter-json.txt"),
     },
     Linked {
+        name: "tree-sitter-md",
+        git: "https://github.com/tree-sitter-grammars/tree-sitter-markdown",
+        text: include_str!("../licenses/tree-sitter-md.txt"),
+    },
+    Linked {
         name: "tree-sitter-python",
         git: "https://github.com/tree-sitter/tree-sitter-python",
         text: include_str!("../licenses/tree-sitter-python.txt"),

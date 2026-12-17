@@ -27,6 +27,30 @@ fn template_plain(name: &'static str) -> Syntax {
     }
 }
 
+/// A file is a template by its name alone when it is a Helm chart's template, a chezmoi shared
+/// template, or has a template language's extension; a values file, a chart and a GitHub
+/// workflow, whose `${{ }}` is YAML text, are not.
+#[test]
+fn templates_are_known_by_their_names() {
+    for path in [
+        "deploy/chart/templates/deployment.yaml",
+        "deploy/chart/templates/service.yml",
+        "home/.chezmoitemplates/models.yaml",
+        "deploy/nginx.conf.j2",
+        "dotfiles/dot_gitconfig.tmpl",
+    ] {
+        assert!(is_template(path), "{path}");
+    }
+    for path in [
+        "deploy/chart/values.yaml",
+        "deploy/chart/Chart.yaml",
+        ".github/workflows/ci.yml",
+        "templates.yaml",
+    ] {
+        assert!(!is_template(path), "{path}");
+    }
+}
+
 /// A template's data takes the language of the file it produces: by the path without the
 /// template's extension, by the path itself for Helm's globs, by chezmoi's names, or by the
 /// first line, and else the template language's own default.
@@ -236,6 +260,52 @@ fn a_jsonc_template_highlights_jsonc() {
             ("{{ .⟨fontSize⟩", Tone::Property),
         ],
     );
+}
+
+/// A chezmoi template whose name holds chezmoi's attributes takes the language of the path
+/// chezmoi writes before its own name's: `dot_vscode/settings.json.tmpl` is JSON with
+/// comments, as `.vscode/settings.json` is, while a target that says what the name says keeps
+/// its language, and a template without attributes is read by its name alone.
+#[test]
+fn a_chezmoi_template_takes_its_targets_language_first() {
+    let text = indoc! {r#"
+        // Managed by chezmoi.
+        {
+          "editor.fontSize": {{ .fontSize }}
+        }
+    "#};
+    expect_tones(
+        "dotfiles/dot_vscode/settings.json.tmpl",
+        text,
+        &template("gotmpl", "jsonc"),
+        &[
+            ("⟨// Managed by chezmoi.⟩", Tone::Comment),
+            (r#"⟨"editor.fontSize"⟩"#, Tone::Property),
+            ("⟨{{⟩ .fontSize", Tone::Punctuation),
+        ],
+    );
+    let cases = [
+        (
+            "dotfiles/dot_gitconfig.tmpl",
+            template_bat("gotmpl", "Git Config"),
+        ),
+        ("dotfiles/dot_zshrc.tmpl", template("gotmpl", "bash")),
+        (
+            "dotfiles/private_executable_dot_foo.sh.tmpl",
+            template("gotmpl", "bash"),
+        ),
+        (
+            "dotfiles/private_dot_config/app/settings.json.tmpl",
+            template("gotmpl", "json"),
+        ),
+        (
+            "deploy/vscode/settings.json.tmpl",
+            template("gotmpl", "json"),
+        ),
+    ];
+    for (path, syntax) in cases {
+        assert_eq!(resolve(path, "").syntax, syntax, "{path}");
+    }
 }
 
 /// Every file under chezmoi's `.chezmoitemplates` is a Go template whatever its suffix, its

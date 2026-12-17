@@ -140,6 +140,30 @@ filenames = [
 globs = [".vscode/*.json"]
 add = { filenames = [".eslintrc.json"] }
 
+# JSON-LD, on JSON's grammar, with Helix's queries, which color its `@` keywords.
+[[language]]
+name = "json-ld"
+tier = "tree-house"
+queries = "json-ld"
+linked = "json"
+injection-regex = "json-ld"
+extensions = ["jsonld"]
+
+# JSON5 takes a grammar of its own, 56 KB of C: JSON's cannot parse its unquoted keys, single
+# quotes and trailing commas, and bat has no JSON5 syntax.
+[[language]]
+name = "json5"
+tier = "tree-house"
+queries = "json5"
+injection-regex = "json5"
+extensions = ["json5"]
+
+[language.grammar]
+git = "https://github.com/Joakker/tree-sitter-json5"
+rev = "248b8564567087d7866be76569b182f6dd7e14e9"
+sources = ["parser.c"]
+license = "MIT"
+
 [[language]]
 name = "toml"
 tier = "tree-house"
@@ -152,6 +176,31 @@ filenames = [
   "policy.conf", "registries.conf", "storage.conf", "staticcheck.conf",
 ]
 globs = ["containers.conf.d/*.conf", "containers.conf.modules/*.conf"]
+
+# hellnah's policy files are TOML whose `when` values are CEL expressions (romnn/hellnah#106),
+# parsed with the TOML grammar under illumine's own queries.
+# The glob's `*` also crosses folders, so a `.toml` file deeper in a `hellnah` folder, which
+# hellnah does not read, is one too.
+[[language]]
+name = "hellnah"
+tier = "tree-house"
+queries = "hellnah"
+local-queries = true
+linked = "toml"
+globs = ["hellnah/*.toml"]
+
+[[language]]
+name = "cel"
+tier = "tree-house"
+queries = "cel"
+injection-regex = "cel"
+extensions = ["cel"]
+
+[language.grammar]
+git = "https://github.com/bufbuild/tree-sitter-cel"
+rev = "9f2b65da14c216df53933748e489db0f11121464"
+sources = ["parser.c"]
+license = "Apache-2.0"
 
 [[language]]
 name = "bash"
@@ -183,10 +232,14 @@ rev = "a06c2e4415e9bc0346c6b86d401879ffb44058f7"
 sources = ["parser.c", "scanner.c"]
 license = "MIT"
 
+# Markdown and its inline grammar come from the tree-sitter-md crate, which code-review's
+# formatting proof links too.
+# A grammar compiled here would export the same C symbols, and a binary holds only one of them.
 [[language]]
 name = "markdown"
 tier = "tree-house"
 queries = "markdown"
+linked = "markdown"
 injection-regex = "md|markdown"
 extensions = [
   "md", "livemd", "markdown", "mdx", "mkd", "mkdn", "mdwn", "mdown", "markdn", "mdtxt", "mdtext",
@@ -194,26 +247,12 @@ extensions = [
 ]
 filenames = ["PULLREQ_EDITMSG"]
 
-[language.grammar]
-git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
-rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
-subpath = "tree-sitter-markdown"
-sources = ["parser.c", "scanner.c"]
-license = "MIT"
-
 [[language]]
 name = "markdown.inline"
 tier = "tree-house"
 queries = "markdown.inline"
+linked = "markdown.inline"
 injection-regex = "markdown\\.inline"
-
-[language.grammar]
-name = "markdown_inline"
-git = "https://github.com/tree-sitter-grammars/tree-sitter-markdown"
-rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5"
-subpath = "tree-sitter-markdown-inline"
-sources = ["parser.c", "scanner.c"]
-license = "MIT"
 
 [[language]]
 name = "yaml"
@@ -341,6 +380,21 @@ shebangs = ["make", "gmake"]
 [language.grammar]
 git = "https://github.com/alemuller/tree-sitter-make"
 rev = "a4b9187417d6be349ee5fd4b6e77b4172c6827dd"
+sources = ["parser.c"]
+license = "MIT"
+
+# Justfiles, which bat has no syntax for; their recipes are injected as Bash.
+[[language]]
+name = "just"
+tier = "tree-house"
+queries = "just"
+injection-regex = "just"
+extensions = ["just"]
+filenames = ["justfile", "Justfile", ".justfile", ".Justfile"]
+
+[language.grammar]
+git = "https://github.com/poliorcetics/tree-sitter-just"
+rev = "00859eebfb774d371af174ea1e582d46e697b469"
 sources = ["parser.c"]
 license = "MIT"
 
@@ -523,3 +577,12 @@ tier = "bat"
 bat = "SQL"
 injection-regex = "sql"
 extensions = ["sql", "dsql"]
+
+# HCL, which Terraform and Nomad's job files are written in, and bat's Terraform syntax
+# highlights.
+[[language]]
+name = "hcl"
+tier = "bat"
+bat = "Terraform"
+injection-regex = "(hcl|tf|nomad)"
+extensions = ["hcl", "tf", "nomad"]

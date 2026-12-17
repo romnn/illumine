@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Highlight JSON-LD, JSON5, CEL, Justfiles and hellnah policies with tree-sitter, and HCL with bat's Terraform syntax.** A Justfile's recipes are Bash, and stay plain under a `set shell`; a hellnah policy's `when` values are CEL; `.tf`, `.hcl` and Nomad's `.nomad` files are HCL.
+- **Markdown is parsed with the tree-sitter-md crate, which illumine now links, instead of a grammar it compiles.** A binary that links tree-sitter-md 0.5.4 for its own parsing, as code-review does, then holds one Markdown grammar, and `Resolved::scopes` is `markdown` for a Markdown file.
+- **`is_template` tells whether a file is a template by its path alone**, such as a Helm chart's `templates/deployment.yaml`, a file under chezmoi's `.chezmoitemplates`, or `nginx.conf.j2`.
+- **A chezmoi template takes the language of the file chezmoi writes first**, so `dot_vscode/settings.json.tmpl` is JSON with comments, as `.vscode/settings.json` is.
+
 ## v0.3.0
 
 - **Write HTML from your own Rust code with the new `illumine-html` crate.** It turns illumine's spans and shell sessions into HTML and writes the light and dark stylesheet, as the CLI does; the `illumine` crate itself stays free of HTML for terminal and graphical interfaces. `cargo run` at the workspace root now runs the CLI.

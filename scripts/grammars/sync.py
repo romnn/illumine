@@ -55,6 +55,8 @@ LINKED = {
     "toml": ("tree-sitter-toml-ng", ""),
     "typescript": ("tree-sitter-typescript", "typescript"),
     "tsx": ("tree-sitter-typescript", "tsx"),
+    "markdown": ("tree-sitter-md", "tree-sitter-markdown"),
+    "markdown_inline": ("tree-sitter-md", "tree-sitter-markdown-inline"),
 }
 
 

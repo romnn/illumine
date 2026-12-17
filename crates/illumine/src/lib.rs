@@ -22,12 +22,13 @@
 //! A template, such as a Helm chart's `templates/deployment.yaml` or `nginx.conf.j2`, is
 //! highlighted by its template language, and its literal text, its [`Data`], as the language of
 //! the file it produces, in either tier.
+//! [`is_template`] tells such a file by its path alone.
 //!
 //! # Grammar sources
 //!
 //! The build script compiles the tree-house tier's grammars beyond the linked grammar crates,
 //! fetched with `git` at the revisions Helix pins, and embeds Helix's queries (MPL-2.0) at the
-//! manifest's commit, unmodified, apart from Jinja's, which are illumine's own.
+//! manifest's commit, unmodified, apart from Jinja's and hellnah's, which are illumine's own.
 //! It looks for them in this order:
 //!
 //! 1. `$ILLUMINE_GRAMMARS_DIR/<name>`, prepared sources, such as those
@@ -172,6 +173,17 @@ pub fn resolve_token(token: &str) -> Syntax {
     resolve_token_in(Languages::standard(), token)
 }
 
+/// Whether the file at `path` is a template by its name alone, as [`resolve`] decides, such as a
+/// Helm chart's `templates/deployment.yaml`, a file under chezmoi's `.chezmoitemplates`, or
+/// `nginx.conf.j2`: its text is that of the file it produces only once it is rendered.
+#[must_use]
+pub fn is_template(path: &str) -> bool {
+    matches!(
+        named(Languages::standard(), path),
+        Some(Named::Shared { .. } | Named::Suffix { .. } | Named::Template { .. })
+    )
+}
+
 /// Highlights `text` as `syntax` until `deadline`: each line's runs, in bytes of the line,
 /// without line breaks and without plain runs.
 ///
@@ -180,6 +192,52 @@ pub fn resolve_token(token: &str) -> Syntax {
 #[must_use]
 pub fn highlight(syntax: &Syntax, text: &str, deadline: Deadline<'_>) -> Vec<Vec<Span>> {
     highlight_in(Languages::standard(), syntax, text, deadline)
+}
+
+/// The row a path names by itself, with what resolving its text needs.
+enum Named<'p> {
+    /// One of chezmoi's shared templates, Go templates whose text is the language of `inner`,
+    /// their path without a template's extension, and else plain.
+    Shared { index: usize, inner: &'p str },
+    /// A template language's extension, whose text is the language of `inner`, the path
+    /// without it, read as chezmoi names its targets when the extension is chezmoi's.
+    Suffix {
+        index: usize,
+        inner: &'p str,
+        chezmoi: bool,
+    },
+    /// A path a template row's detection names, such as Helm's `templates/*.yaml`.
+    Template { index: usize },
+    /// A path any other row's detection names.
+    Language { index: usize },
+}
+
+/// The row of `languages` that `path` names by itself, if any: a template's first, by
+/// chezmoi's shared templates, a template language's extension or a template row's detection,
+/// and else any row's.
+fn named<'p>(languages: &Languages, path: &'p str) -> Option<Named<'p>> {
+    if chezmoi::is_shared_template(path)
+        && let Some(index) = languages.by_name("gotmpl")
+    {
+        let inner = languages
+            .by_template_suffix(path)
+            .map_or(path, |(_, inner)| inner);
+        return Some(Named::Shared { index, inner });
+    }
+    if let Some((index, inner)) = languages.by_template_suffix(path) {
+        let chezmoi = path.ends_with(chezmoi::TEMPLATE_SUFFIX);
+        return Some(Named::Suffix {
+            index,
+            inner,
+            chezmoi,
+        });
+    }
+    let index = languages.by_path(path)?;
+    Some(if languages.row(index).is_some_and(Row::is_template) {
+        Named::Template { index }
+    } else {
+        Named::Language { index }
+    })
 }
 
 /// [`resolve`] over `languages`.
@@ -195,32 +253,31 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
         syntax: Syntax::Bat(found.name.clone()),
         scopes: None,
     };
-    // chezmoi's shared templates, their text the language of their names without a template's
-    // extension, and else plain
-    if chezmoi::is_shared_template(path)
-        && let Some(index) = languages.by_name("gotmpl")
-    {
-        let inner = languages
-            .by_template_suffix(path)
-            .map_or(path, |(_, inner)| inner);
-        let data = template_data(languages, index, inner, text, false).or(Some(Data::Plain));
-        return template(languages, index, data);
-    }
-    // A template suffix
-    if let Some((index, inner)) = languages.by_template_suffix(path) {
-        let chezmoi = path.ends_with(chezmoi::TEMPLATE_SUFFIX);
-        let data = template_data(languages, index, inner, text, chezmoi);
-        return template(languages, index, data);
-    }
-    // By path
-    if let Some(index) = languages.by_path(path) {
-        if languages.row(index).is_some_and(Row::is_template) {
+    // By path: a template by chezmoi's shared templates, a template suffix or a template row,
+    // and else any row
+    match named(languages, path) {
+        Some(Named::Shared { index, inner }) => {
+            let data = template_data(languages, index, inner, text, false).or(Some(Data::Plain));
+            return template(languages, index, data);
+        }
+        Some(Named::Suffix {
+            index,
+            inner,
+            chezmoi,
+        }) => {
+            let data = template_data(languages, index, inner, text, chezmoi);
+            return template(languages, index, data);
+        }
+        Some(Named::Template { index }) => {
             let data = template_data(languages, index, path, text, false);
             return template(languages, index, data);
         }
-        if let Some(resolved) = of_row(index) {
-            return resolved;
+        Some(Named::Language { index }) => {
+            if let Some(resolved) = of_row(index) {
+                return resolved;
+            }
         }
+        None => {}
     }
     if let Some(found) = bat::by_path(path) {
         return of_bat(found);
@@ -269,14 +326,14 @@ fn template(languages: &Languages, index: usize, data: Option<Data>) -> Resolved
 /// The language of the literal text of a file of the template row at `index` whose path
 /// without the template's extension is `inner`, found, in order, by:
 ///
-/// 1. chezmoi's source kind, for a symbolic link, a modify script or a script it runs (see
-///    [`chezmoi_data`]);
+/// 1. chezmoi's source name, when `inner` holds chezmoi's attributes: its kind, then the path
+///    chezmoi writes, so `dot_vscode/settings.json` is `.vscode/settings.json`, JSON with
+///    comments (see [`chezmoi_data`]);
 /// 2. `inner`, by the registry's path detection and then bat's, apart from template rows, where
 ///    bat's plain text is plain data;
-/// 3. chezmoi's target name;
-/// 4. the first line, by the registry's interpreters and then bat's.
+/// 3. the first line, by the registry's interpreters and then bat's.
 ///
-/// A Go template's first line, for its kind and for 4., is its first line of literal text (see
+/// A Go template's first line, for its kind and for 3., is its first line of literal text (see
 /// [`past_actions`]); other template languages' is their first line.
 ///
 /// chezmoi's names count only for `chezmoi`, a template with chezmoi's suffix, so a view such as
@@ -290,17 +347,11 @@ fn template_data(
 ) -> Option<Data> {
     let go = languages.row(index).is_some_and(|row| row.name == "gotmpl");
     let head = if go { past_actions(text) } else { Some(text) };
-    let source = chezmoi.then(|| chezmoi::source(inner)).flatten();
-    let by_kind = source
-        .as_ref()
-        .filter(|source| source.kind != chezmoi::Kind::Target)
-        .and_then(|source| chezmoi_data(languages, source, text, head));
-    by_kind
+    chezmoi
+        .then(|| chezmoi::source(inner))
+        .flatten()
+        .and_then(|source| chezmoi_data(languages, &source, text, head))
         .or_else(|| path_data(languages, inner))
-        .or_else(|| {
-            let source = source.as_ref()?;
-            path_data(languages, &source.target)
-        })
         .or_else(|| first_line_data(languages, head?))
 }
 
