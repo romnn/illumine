@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.1
+
 - **Highlight JSON-LD, JSON5, CEL, Justfiles and hellnah policies with tree-sitter, and HCL with bat's Terraform syntax.** A Justfile's recipes are Bash, and stay plain under a `set shell`; a hellnah policy's `when` values are CEL; `.tf`, `.hcl` and Nomad's `.nomad` files are HCL.
 - **Markdown is parsed with the tree-sitter-md crate, which illumine now links, instead of a grammar it compiles.** A binary that links tree-sitter-md 0.5.4 for its own parsing, as code-review does, then holds one Markdown grammar, and `Resolved::scopes` is `markdown` for a Markdown file.
 - **`is_template` tells whether a file is a template by its path alone**, such as a Helm chart's `templates/deployment.yaml`, a file under chezmoi's `.chezmoitemplates`, or `nginx.conf.j2`.
