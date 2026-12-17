@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking: a `Deadline` counts the highlighting thread's CPU time instead of wall time, so a busy machine makes highlighting slower but never leaves a file plain.** It counts from its creation on the thread that creates it and cannot move to another, so create it on the thread that highlights. tree-house and bat's syntaxes now spend one budget, and `Deadline::remaining` and `Deadline::instant` are gone: check `Deadline::expired` instead.
+- **Breaking: `highlight` returns `Highlighted`, whose `lines` are the spans it returned before and whose `out_of_time` says whether the deadline ran out and left the rest plain**, so a viewer can say so instead of silently showing the file plain.
+
 ## v0.3.1
 
 - **Highlight JSON-LD, JSON5, CEL, Justfiles and hellnah policies with tree-sitter, and HCL with bat's Terraform syntax.** A Justfile's recipes are Bash, and stay plain under a `set shell`; a hellnah policy's `when` values are CEL; `.tf`, `.hcl` and Nomad's `.nomad` files are HCL.

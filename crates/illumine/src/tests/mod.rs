@@ -4,7 +4,7 @@
 //! Tokens are asserted as Helix's queries and bat's syntaxes classify them, plain ones
 //! included, so a query that stops matching or matches too much fails here.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use indoc::{formatdoc, indoc};
 
@@ -53,7 +53,7 @@ fn tone_at(syntax: &[Vec<Span>], line: usize, column: usize) -> Tone {
 fn expect_tones(path: &str, text: &str, syntax: &Syntax, expected: &[(&str, Tone)]) {
     let resolved = resolve(path, text);
     assert_eq!(&resolved.syntax, syntax, "{path} resolves");
-    let highlighted = highlight_in(Languages::standard(), &resolved.syntax, text, far());
+    let highlighted = highlight_in(Languages::standard(), &resolved.syntax, text, far()).lines;
     for &(marked, tone) in expected {
         assert_eq!(
             tones_of(&highlighted, text, marked),
@@ -92,6 +92,7 @@ fn analyzed(path: &str, text: &str) -> Vec<Vec<Span>> {
         text,
         far(),
     )
+    .lines
 }
 
 /// Garbage is no error: a name nothing knows resolves to plain text, which gets no spans, and
@@ -112,7 +113,7 @@ fn garbage_gives_plain_text_and_no_panic() {
         assert_eq!(resolve_token(name), Syntax::Plain, "{name:?}");
     }
     assert_eq!(
-        highlight(&Syntax::Plain, "let answer = 42;\n", far()),
+        highlight(&Syntax::Plain, "let answer = 42;\n", far()).lines,
         vec![Vec::new()]
     );
 
@@ -131,7 +132,7 @@ fn garbage_gives_plain_text_and_no_panic() {
     ];
     for syntax in &syntaxes {
         for text in texts {
-            let lines = highlight(syntax, text, far());
+            let lines = highlight(syntax, text, far()).lines;
             assert_eq!(
                 lines.len(),
                 text.split_inclusive('\n').count(),
@@ -1340,10 +1341,10 @@ fn a_demoted_language_stays_highlighted_in_files_and_fences() {
         assert_eq!(resolved.syntax, expected);
         assert_eq!(resolve_in(languages, "Gemfile", file).syntax, expected);
         // The file and the fence both highlight.
-        let highlighted = highlight_in(languages, &resolved.syntax, file, far());
+        let highlighted = highlight_in(languages, &resolved.syntax, file, far()).lines;
         assert_eq!(tone_at(&highlighted, 0, 0), Tone::Keyword, "{expected:?}");
         let markdown = resolve_in(languages, "README.md", fence);
-        let highlighted = highlight_in(languages, &markdown.syntax, fence, far());
+        let highlighted = highlight_in(languages, &markdown.syntax, fence, far()).lines;
         let fenced = indoc! {"
             ```ruby
             ⟨def⟩"};
@@ -1413,7 +1414,7 @@ fn many_fences_highlight() {
         })
         .collect();
     let resolved = resolve("many.md", &text);
-    let syntax = highlight_in(Languages::standard(), &resolved.syntax, &text, far());
+    let syntax = highlight_in(Languages::standard(), &resolved.syntax, &text, far()).lines;
     for (number, line) in text.lines().enumerate() {
         if line.starts_with("val ") || line.starts_with("let ") {
             assert_eq!(tone_at(&syntax, number, 0), Tone::Keyword, "line {number}");
@@ -1488,7 +1489,8 @@ fn deep_nesting_highlights_without_overflowing_the_stack() {
                 &resolved.syntax,
                 &text,
                 Deadline::after(Duration::from_secs(2)),
-            );
+            )
+            .lines;
             (resolved.syntax, lines)
         })
         .unwrap()
@@ -1499,7 +1501,7 @@ fn deep_nesting_highlights_without_overflowing_the_stack() {
     assert_eq!(tone_at(&lines, 0, 2), Tone::Property);
 }
 
-/// A deadline that has passed leaves every tier plain.
+/// A deadline whose CPU time is spent leaves every tier plain, and the result says it ran out.
 #[test]
 fn a_spent_budget_leaves_the_text_plain() {
     let spent = Deadline::after(Duration::ZERO);
@@ -1518,12 +1520,86 @@ fn a_spent_budget_leaves_the_text_plain() {
         ),
     ] {
         let resolved = resolve_in(languages, path, text);
-        let syntax = highlight_in(languages, &resolved.syntax, text, spent);
+        let highlighted = highlight_in(languages, &resolved.syntax, text, spent);
         assert!(
-            syntax.iter().all(Vec::is_empty),
-            "{path} stays plain: {syntax:?}"
+            highlighted.lines.iter().all(Vec::is_empty),
+            "{path} stays plain: {highlighted:?}"
         );
+        assert!(highlighted.out_of_time, "{path} ran out");
     }
+}
+
+/// A deadline counts the thread's CPU time, not wall time: one that a sleep outlasts has not
+/// run out, so a busy machine that keeps the thread waiting never leaves the text plain.
+#[test]
+fn wall_time_does_not_spend_the_budget() {
+    let text = "fn apply(x: u32) -> u32 { x + 1 }\n";
+    // Highlighting once first loads the languages, which takes more than the budget below in a
+    // debug build.
+    assert!(!highlight(&tree("rust"), text, far()).out_of_time);
+    let deadline = Deadline::after(Duration::from_millis(100));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!deadline.expired());
+    let highlighted = highlight(&tree("rust"), text, deadline);
+    assert!(!highlighted.out_of_time);
+    assert_eq!(tone_at(&highlighted.lines, 0, 0), Tone::Keyword);
+}
+
+/// A budget too small for a large file stops highlighting part of the way through: the result
+/// says it ran out, and keeps the lines it finished.
+#[test]
+fn a_tiny_budget_reports_the_stop_and_keeps_what_it_finished() {
+    // syntect highlights line by line, so it has finished the first lines when the time runs out.
+    // Highlighting a line first loads the syntaxes, which takes more than the budget below.
+    let line = "fun main() { val answer = 42 }\n";
+    assert!(!highlight(&bat("Kotlin"), line, far()).out_of_time);
+    let text = line.repeat(50_000);
+    let highlighted = highlight(
+        &bat("Kotlin"),
+        &text,
+        Deadline::after(Duration::from_millis(50)),
+    );
+    assert!(highlighted.out_of_time);
+    assert_eq!(tone_at(&highlighted.lines, 0, 0), Tone::Keyword);
+    assert_eq!(line_of(&highlighted.lines, 49_999), &[]);
+
+    // tree-house's parse is all or nothing, so a file it cannot parse in time stays plain.
+    let unit = "pub fn apply(x: u32) -> u32 { x.checked_mul(100).unwrap_or(0) }\n";
+    let text = unit.repeat(20_000);
+    let highlighted = highlight(
+        &tree("rust"),
+        &text,
+        Deadline::after(Duration::from_millis(1)),
+    );
+    assert!(highlighted.out_of_time);
+    assert!(highlighted.lines.iter().all(Vec::is_empty));
+}
+
+/// Cancelling stops highlighting at once, in the middle of a file that would take seconds, and
+/// a cancelled run does not count as one that ran out of time.
+#[test]
+fn cancellation_stays_prompt() {
+    let unit = "pub fn apply(x: u32) -> u32 { x.checked_mul(100).unwrap_or(0) }\n";
+    let text = unit.repeat(50_000);
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let (highlighted, after_cancel) = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            // The deadline counts the CPU time of the thread that creates it, so the worker does.
+            let deadline = Deadline::after(Duration::from_secs(600)).cancelled_by(Some(&cancel));
+            let highlighted = highlight(&tree("rust"), &text, deadline);
+            (highlighted, Instant::now())
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        let cancelled = Instant::now();
+        let (highlighted, returned) = worker.join().unwrap();
+        (highlighted, returned.saturating_duration_since(cancelled))
+    });
+    assert!(
+        after_cancel < Duration::from_millis(500),
+        "{after_cancel:?} after the cancel"
+    );
+    assert!(!highlighted.out_of_time);
 }
 
 /// The parse of `text` as the tree-house-tier row `name`, with all the time it needs.
@@ -1601,7 +1677,7 @@ fn a_highlighter_out_of_budget_keeps_only_what_it_finished() {
             cancel_at,
             cancel: &cancel,
         };
-        let budget = tree_house::Budget::new(far().remaining(), Some(&cancel));
+        let budget = tree_house::Budget::new(Duration::from_secs(600), Some(&cancel));
         let host = tree::host_runs(&syntax, source, &languages, &budget);
         (host, languages.asked.get())
     };

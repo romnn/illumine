@@ -32,7 +32,7 @@ tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23.2"
 # tree-house links the tree-sitter crate's runtime and compiles no C of its own; its default
 # `fixtures` feature is for its own tests.
-tree-house = { git = "https://github.com/romnn/tree-house", branch = "main", default-features = false }
+tree-house = { git = "https://github.com/romnn/tree-house", branch = "feat/budget-stop-policy", default-features = false }
 ropey = { version = "1.6", default-features = false }
 regex = "1"
 # bat's syntaxes on the pure-Rust fancy-regex engine: two-face's default is Oniguruma, a C library
@@ -42,6 +42,9 @@ two-face = { version = "0.5.2", default-features = false, features = ["syntect-f
 serde = { version = "1.0", features = ["derive"] }
 thiserror = "2.0.12"
 toml = "1"
+# The highlighting thread's CPU clock, which a deadline counts: rustix's `clock_gettime` on Unix
+# and `GetThreadTimes` on Windows.
+windows-sys = "0.61"
 
 # Grammar sources and the build script.
 # The fetched grammars are compiled by illumine's build.rs with cc.

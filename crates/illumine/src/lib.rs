@@ -15,8 +15,8 @@
 //! then bat's.
 //! A document's name for a language, such as a Markdown fence's `py`, resolves as injections
 //! resolve it ([`resolve_token`]).
-//! [`highlight`] then gives each line's runs of [`Tone`]s within a [`Deadline`], and a
-//! [`Palette`] colors each tone.
+//! [`highlight`] then gives each line's runs of [`Tone`]s within a [`Deadline`], a budget of the
+//! thread's CPU time, and a [`Palette`] colors each tone.
 //! A [`TerminalTheme`] colors what a terminal shows, such as a shell session's output.
 //!
 //! A template, such as a Helm chart's `templates/deployment.yaml` or `nginx.conf.j2`, is
@@ -53,6 +53,7 @@ use std::ops::Range;
 
 mod bat;
 mod chezmoi;
+mod cpu;
 mod deadline;
 mod languages;
 mod notices;
@@ -67,6 +68,7 @@ mod tree;
 mod tests;
 
 pub use deadline::Deadline;
+use deadline::Meter;
 use languages::Languages;
 pub use notices::notices;
 pub use palette::{Color, Palette};
@@ -184,14 +186,27 @@ pub fn is_template(path: &str) -> bool {
     )
 }
 
-/// Highlights `text` as `syntax` until `deadline`: each line's runs, in bytes of the line,
-/// without line breaks and without plain runs.
+/// Highlights `text` as `syntax` until `deadline`.
 ///
-/// There is one entry per line, a last line without a line break included.
-/// What is not highlighted when the deadline passes stays plain.
+/// What is not highlighted when the deadline runs out stays plain.
 #[must_use]
-pub fn highlight(syntax: &Syntax, text: &str, deadline: Deadline<'_>) -> Vec<Vec<Span>> {
+pub fn highlight(syntax: &Syntax, text: &str, deadline: Deadline<'_>) -> Highlighted {
     highlight_in(Languages::standard(), syntax, text, deadline)
+}
+
+/// What [`highlight`] made of a text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Highlighted {
+    /// Each line's runs, in bytes of the line, without line breaks and without plain runs.
+    ///
+    /// There is one entry per line, a last line without a line break included.
+    pub lines: Vec<Vec<Span>>,
+    /// Whether highlighting stopped because the deadline's CPU time ran out, which left the
+    /// rest of the text plain; what it had finished is kept.
+    ///
+    /// It is `false` when highlighting finished, was cancelled, or could not read the thread's
+    /// CPU clock.
+    pub out_of_time: bool,
 }
 
 /// The row a path names by itself, with what resolving its text needs.
@@ -509,25 +524,34 @@ fn highlight_in(
     syntax: &Syntax,
     text: &str,
     deadline: Deadline<'_>,
-) -> Vec<Vec<Span>> {
+) -> Highlighted {
+    let Some(meter) = Meter::new(deadline) else {
+        return Highlighted {
+            lines: into_lines(text, &[]),
+            out_of_time: false,
+        };
+    };
     let row = |name: &str| {
         let index = languages.by_name(name)?;
         Some((index, tree_house::Language::new(u32::try_from(index).ok()?)))
     };
     let runs = match syntax {
         Syntax::TreeHouse(name) => row(name)
-            .map_or_default(|(_, language)| tree::highlight(languages, language, text, deadline)),
+            .map_or_default(|(_, language)| tree::highlight(languages, language, text, &meter)),
         // A variant that cannot be built leaves the data to the row's own injections.
         Syntax::Template { name, data } => row(name).map_or_default(|(index, language)| {
             let language = languages.variant(index, data).unwrap_or(language);
-            tree::highlight(languages, language, text, deadline)
+            tree::highlight(languages, language, text, &meter)
         }),
         Syntax::Bat(name) => {
-            bat::by_name(name).map_or_default(|syntax| bat::highlight(syntax, text, deadline))
+            bat::by_name(name).map_or_default(|syntax| bat::highlight(syntax, text, &meter))
         }
         Syntax::Plain => Vec::new(),
     };
-    into_lines(text, &runs)
+    Highlighted {
+        lines: into_lines(text, &runs),
+        out_of_time: meter.ran_out(),
+    }
 }
 
 /// A highlighted stretch of a whole text, in bytes.

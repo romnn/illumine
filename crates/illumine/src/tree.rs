@@ -9,7 +9,7 @@ use syntect::parsing::SyntaxReference;
 use tree_house::highlighter::Highlighter;
 use tree_house::{Budget, LanguageLoader, OwnedInjectionLanguageMarker, UnresolvedInjection};
 
-use super::Deadline;
+use super::Meter;
 use super::languages::{BAT_MARKER, Languages, PLAIN_MARKER};
 use super::registry::Engine;
 use super::tones::Tone;
@@ -18,16 +18,16 @@ use super::{Run, Runs, bat};
 /// Highlights `text` as `language`, a tree-house-tier row or a template's variant: its runs in
 /// bytes of `text`, ordered and without plain ones.
 ///
-/// One deadline bounds it all: tree-house's parse, injections and locals get the time left as
-/// their timeout, and the highlighter's queries a [`Budget`] of the time left after them.
+/// One [`Budget`] of `meter`'s CPU time bounds tree-house's parse, injections, locals and
+/// highlighter, and `meter` the bat injections after them.
 /// Nothing is highlighted when the parse does not finish in time, and nothing after the point
-/// where the highlighter runs out; an injection bat highlights after the deadline keeps the
-/// host's tones.
+/// where the highlighter runs out; an injection bat highlights after the time runs out keeps
+/// the host's tones.
 pub(super) fn highlight(
     languages: &Languages,
     language: tree_house::Language,
     text: &str,
-    deadline: Deadline<'_>,
+    meter: &Meter<'_>,
 ) -> Vec<Run> {
     if languages.config_of(language).is_none() {
         return Vec::new();
@@ -41,24 +41,25 @@ pub(super) fn highlight(
         0,
         u32::MAX,
     );
-    let Ok(syntax) = tree_house::Syntax::new_with_ranges_and_cancel(
+    let spent = || meter.spent();
+    let budget = Budget::with_check(&spent, meter.cancel());
+    let Ok(syntax) = tree_house::Syntax::new_with_ranges_and_budget(
         source,
         language,
-        deadline.remaining(),
-        deadline.cancel(),
+        &budget,
         languages,
         vec![whole],
     ) else {
         return Vec::new();
     };
-    let budget = Budget::new(deadline.remaining(), deadline.cancel());
     let host = host_runs(&syntax, source, languages, &budget);
-    // A spent budget is a passed deadline: bat would not start anyway.
+    // A highlighter halts when the time runs out or the work is cancelled: bat would not start
+    // anyway.
     if host.halted {
         return host.runs;
     }
     let injections = syntax.unresolved_injections(u32::MAX);
-    bridge(host.runs, &injections, languages, text, deadline)
+    bridge(host.runs, &injections, languages, text, meter)
 }
 
 /// What tree-house's highlighter made of a host document.
@@ -122,12 +123,12 @@ fn bridge(
     injections: &[UnresolvedInjection],
     languages: &Languages,
     text: &str,
-    deadline: Deadline<'_>,
+    meter: &Meter<'_>,
 ) -> Vec<Run> {
     let mut cleared: Vec<Range<usize>> = Vec::new();
     let mut added: Vec<Run> = Vec::new();
     for injection in injections {
-        if deadline.expired() {
+        if meter.expired() {
             break;
         }
         let Some(syntax) = bat_syntax(languages, &injection.marker) else {
@@ -140,9 +141,9 @@ fn bridge(
             .filter(|range| range.start < range.end)
             .collect();
         let input = Joined::new(text, &ranges);
-        let runs = bat::highlight(syntax, &input.text, deadline);
+        let runs = bat::highlight(syntax, &input.text, meter);
         // An injection whose runs are not mapped in time keeps the host's tones.
-        let Some(runs) = input.to_host(&runs, deadline) else {
+        let Some(runs) = input.to_host(&runs, meter) else {
             break;
         };
         added.extend(runs);
@@ -231,16 +232,16 @@ impl<'a> Joined<'a> {
     }
 
     /// `runs`, ordered runs in bytes of the joined text, as runs in bytes of the host, each split
-    /// where it crosses from one range to the next; `None` when `deadline` passes first.
+    /// where it crosses from one range to the next; `None` when `meter` runs out first.
     ///
     /// The runs and the pieces are both in order, so one cursor walks the pieces once, and the
     /// work grows with the runs and the pieces, not with their product.
-    fn to_host(&self, runs: &[Run], deadline: Deadline<'_>) -> Option<Vec<Run>> {
+    fn to_host(&self, runs: &[Run], meter: &Meter<'_>) -> Option<Vec<Run>> {
         let mut mapped = Vec::with_capacity(runs.len());
         let mut first = 0;
         for (index, run) in runs.iter().enumerate() {
             // Reading the clock costs more than mapping a run, so it is read every so many.
-            if index % DEADLINE_STRIDE == 0 && deadline.expired() {
+            if index % DEADLINE_STRIDE == 0 && meter.expired() {
                 return None;
             }
             // Pieces that end before this run end before every later one.
@@ -339,6 +340,12 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::Deadline;
+
+    /// A meter of `budget` of CPU time on the current thread.
+    fn meter(budget: Duration) -> Meter<'static> {
+        Meter::new(Deadline::after(budget)).expect("the thread's CPU clock reads")
+    }
 
     /// A host of `count` pieces, `x` each, between `{{a}}` actions, and the pieces joined.
     fn pieces(count: usize) -> (String, Vec<Range<usize>>) {
@@ -363,7 +370,7 @@ mod tests {
             .collect();
         let started = Instant::now();
         let mapped = joined
-            .to_host(&runs, Deadline::after(Duration::from_secs(600)))
+            .to_host(&runs, &meter(Duration::from_secs(600)))
             .unwrap_or_default();
         assert!(
             started.elapsed() < Duration::from_secs(1),
@@ -385,24 +392,25 @@ mod tests {
                     range: 1..4,
                     tone: Tone::String,
                 }],
-                Deadline::after(Duration::from_secs(600)),
+                &meter(Duration::from_secs(600)),
             )
             .unwrap_or_default();
         let ranges: Vec<Range<usize>> = across.into_iter().map(|run| run.range).collect();
         assert_eq!(ranges, [6..7, 12..13, 18..19]);
     }
 
-    /// A deadline that passed stops the mapping, so the injection keeps the host's tones.
+    /// A meter whose CPU time is spent stops the mapping, so the injection keeps the host's
+    /// tones, and records that it stopped it.
     #[test]
-    fn a_passed_deadline_stops_the_mapping() {
+    fn a_spent_meter_stops_the_mapping() {
         let (host, ranges) = pieces(10);
         let joined = Joined::new(&host, &ranges);
         let runs = [Run {
             range: 0..10,
             tone: Tone::Keyword,
         }];
-        let passed = Deadline::after(Duration::ZERO);
-        std::thread::sleep(Duration::from_millis(1));
-        assert_eq!(joined.to_host(&runs, passed), None);
+        let spent = meter(Duration::ZERO);
+        assert_eq!(joined.to_host(&runs, &spent), None);
+        assert!(spent.ran_out());
     }
 }

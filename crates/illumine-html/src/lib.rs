@@ -25,8 +25,12 @@
 //!
 //! let source = "let answer = 42;";
 //! let syntax = illumine::resolve_token("rust");
-//! let lines = illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
-//! let html = format!("<pre><code>{}</code></pre>", illumine_html::code(source, &lines));
+//! let highlighted =
+//!     illumine::highlight(&syntax, source, Deadline::after(Duration::from_secs(10)));
+//! let html = format!(
+//!     "<pre><code>{}</code></pre>",
+//!     illumine_html::code(source, &highlighted.lines)
+//! );
 //! assert!(html.contains(r#"<span class="hl-keyword">let</span>"#));
 //!
 //! let css = illumine_html::stylesheet(

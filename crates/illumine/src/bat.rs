@@ -7,14 +7,14 @@
 //! Skipping only the long line and going on would carry the wrong state past it, as after an
 //! unterminated string.
 //! Each input is parsed from its start with one [`ParseState`] and one [`ScopeStack`], and the
-//! deadline is checked between lines; once it passes, the rest of the input stays plain.
+//! deadline is checked between lines; once it runs out, the rest of the input stays plain.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 
-use super::Deadline;
+use super::Meter;
 use super::tones::{Tone, scope_tone};
 use super::{Run, Runs};
 
@@ -103,8 +103,8 @@ pub(super) fn fits(text: &str) -> bool {
 /// ones.
 ///
 /// Nothing is highlighted when a line is too long, and nothing after the line at which
-/// `deadline` passes or syntect fails.
-pub(super) fn highlight(syntax: &SyntaxReference, text: &str, deadline: Deadline<'_>) -> Vec<Run> {
+/// `meter` runs out or syntect fails.
+pub(super) fn highlight(syntax: &SyntaxReference, text: &str, meter: &Meter<'_>) -> Vec<Run> {
     let mut runs = Runs::default();
     if !fits(text) {
         return runs.into_vec();
@@ -116,7 +116,7 @@ pub(super) fn highlight(syntax: &SyntaxReference, text: &str, deadline: Deadline
     let mut line = String::new();
     let mut line_start = 0;
     for piece in text.split_inclusive('\n') {
-        if deadline.expired() {
+        if meter.expired() {
             break;
         }
         let content = piece.strip_suffix('\n').unwrap_or(piece);

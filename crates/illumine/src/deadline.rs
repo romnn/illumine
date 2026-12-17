@@ -1,32 +1,52 @@
-//! The time one text's highlighting may take, and the cancellation that can end it sooner.
+//! The CPU time one text's highlighting may take, and the cancellation that can end it sooner.
 
+use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-/// The moment one text's highlighting must stop, or sooner once its cancellation is set.
+use super::cpu;
+
+/// The CPU time one text's highlighting may spend, or less once its cancellation is set.
 ///
-/// Whatever is not highlighted when it passes stays plain.
-/// tree-house stops at it by itself: its parse, injections and locals take the time left as
-/// their timeout and the flag, and its highlighter's queries a `tree_house::Budget` of the time
-/// left after them and the flag.
-/// syntect's line loop checks it cooperatively between lines, so syntect stops only after the
-/// line it is on.
-/// A caller's own work on the same text can share it through [`Self::instant`] and
-/// [`Self::cancel`], so one deadline bounds both.
+/// It counts the CPU time of the thread that created it, from the moment it was created, so a
+/// machine busy with other work makes highlighting take longer but never leaves it plain, while
+/// a pathological text still stops.
+/// Create it on the thread that highlights, just before highlighting.
+/// It is neither [`Send`] nor [`Sync`], so it cannot move to a thread whose clock it would read
+/// instead:
+///
+/// ```compile_fail
+/// let deadline = illumine::Deadline::after(std::time::Duration::from_secs(2));
+/// std::thread::spawn(move || deadline.expired());
+/// ```
+///
+/// Whatever is not highlighted when it runs out stays plain, and
+/// [`Highlighted::out_of_time`](crate::Highlighted::out_of_time) says so.
+/// tree-house's parse, injections, locals and queries and syntect's line loop all spend the one
+/// budget: tree-house checks it inside a running parse or query, syntect only between lines.
+/// A caller's own work on the same text can share it through [`Self::expired`] and
+/// [`Self::cancel`].
+///
+/// When the thread's CPU clock cannot be read as it is created, highlighting is unavailable and
+/// the text stays plain.
 #[derive(Debug, Clone, Copy)]
 pub struct Deadline<'a> {
-    at: Instant,
+    /// The thread's CPU time at which it runs out, `None` when the clock could not be read.
+    at: Option<Duration>,
     cancel: Option<&'a AtomicBool>,
+    /// Keeps it on the thread whose clock `at` is on.
+    thread: PhantomData<*const ()>,
 }
 
 impl Deadline<'static> {
-    /// The deadline `budget` from now, with nothing to cancel it.
+    /// The deadline `budget` of the current thread's CPU time from now, with nothing to cancel
+    /// it.
     #[must_use]
     pub fn after(budget: Duration) -> Self {
-        let now = Instant::now();
         Self {
-            at: now.checked_add(budget).unwrap_or(now),
+            at: cpu_time_after(budget),
             cancel: None,
+            thread: PhantomData,
         }
     }
 }
@@ -38,26 +58,10 @@ impl<'a> Deadline<'a> {
         Self { cancel, ..self }
     }
 
-    /// Whether the deadline has passed or the highlighting was cancelled.
+    /// Whether the highlighting was cancelled or has spent its CPU time.
     #[must_use]
     pub fn expired(self) -> bool {
-        self.is_cancelled() || Instant::now() >= self.at
-    }
-
-    /// The time left until the deadline, zero once it has passed or the highlighting was
-    /// cancelled.
-    #[must_use]
-    pub fn remaining(self) -> Duration {
-        if self.is_cancelled() {
-            return Duration::ZERO;
-        }
-        self.at.saturating_duration_since(Instant::now())
-    }
-
-    /// The moment of the deadline.
-    #[must_use]
-    pub fn instant(self) -> Instant {
-        self.at
+        is_set(self.cancel) || passed(self.at)
     }
 
     /// The flag that cancels the highlighting, for the parts that check it themselves.
@@ -66,17 +70,80 @@ impl<'a> Deadline<'a> {
         self.cancel
     }
 
-    /// This deadline, or `budget` from now when that comes first.
+    /// This deadline, or `budget` of the current thread's CPU time from now when that comes
+    /// first.
     #[must_use]
     pub fn capped(self, budget: Duration) -> Self {
-        Self {
-            at: self.at.min(Deadline::after(budget).at),
-            cancel: self.cancel,
-        }
+        let at = self
+            .at
+            .zip(cpu_time_after(budget))
+            .map(|(at, cap)| at.min(cap));
+        Self { at, ..self }
+    }
+}
+
+/// One text's highlighting under a [`Deadline`], which records whether it stopped for lack of
+/// CPU time.
+///
+/// Whatever asks [`Self::expired`] or [`Self::spent`] stops once the answer is yes,
+/// so a recorded answer is a stop that happened.
+/// It is [`Sync`] so that tree-house's budget can hold its check, and it lives only within the
+/// one synchronous call that highlights, on the deadline's thread.
+pub(crate) struct Meter<'a> {
+    at: Duration,
+    cancel: Option<&'a AtomicBool>,
+    out_of_time: AtomicBool,
+}
+
+impl<'a> Meter<'a> {
+    /// The meter of `deadline`, or `None` when the thread's CPU clock could not be read.
+    pub(crate) fn new(deadline: Deadline<'a>) -> Option<Self> {
+        Some(Self {
+            at: deadline.at?,
+            cancel: deadline.cancel,
+            out_of_time: AtomicBool::new(false),
+        })
     }
 
-    fn is_cancelled(self) -> bool {
-        self.cancel
-            .is_some_and(|cancel| cancel.load(Ordering::Relaxed))
+    /// Whether the highlighting was cancelled or has spent its CPU time; the cancel flag is read
+    /// first.
+    pub(crate) fn expired(&self) -> bool {
+        is_set(self.cancel) || self.spent()
     }
+
+    /// Whether the highlighting has spent its CPU time, which it records when it has.
+    ///
+    /// A clock that cannot be read counts as spent, so highlighting never runs unbounded.
+    pub(crate) fn spent(&self) -> bool {
+        let spent = passed(Some(self.at));
+        if spent {
+            self.out_of_time.store(true, Ordering::Relaxed);
+        }
+        spent
+    }
+
+    /// Whether highlighting stopped for lack of CPU time.
+    pub(crate) fn ran_out(&self) -> bool {
+        self.out_of_time.load(Ordering::Relaxed)
+    }
+
+    /// The flag that cancels the highlighting.
+    pub(crate) fn cancel(&self) -> Option<&'a AtomicBool> {
+        self.cancel
+    }
+}
+
+/// The current thread's CPU time `budget` from now, `None` when its clock cannot be read.
+fn cpu_time_after(budget: Duration) -> Option<Duration> {
+    cpu::thread_time().map(|now| now.saturating_add(budget))
+}
+
+/// Whether the current thread's CPU time has reached `at`, which it has when either cannot be
+/// read.
+fn passed(at: Option<Duration>) -> bool {
+    at.zip(cpu::thread_time()).is_none_or(|(at, now)| now >= at)
+}
+
+fn is_set(cancel: Option<&AtomicBool>) -> bool {
+    cancel.is_some_and(|cancel| cancel.load(Ordering::Relaxed))
 }
