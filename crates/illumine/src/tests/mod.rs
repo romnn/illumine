@@ -1529,6 +1529,16 @@ fn a_spent_budget_leaves_the_text_plain() {
     }
 }
 
+/// An empty text has nothing to cut short, so it completes in every tier even once the
+/// deadline has run out.
+#[test]
+fn an_empty_text_completes_on_a_spent_budget() {
+    for syntax in [tree("rust"), tree("markdown"), bat("Kotlin")] {
+        let highlighted = highlight(&syntax, "", Deadline::after(Duration::ZERO));
+        assert!(!highlighted.out_of_time, "{syntax:?}");
+    }
+}
+
 /// A deadline counts the thread's CPU time, not wall time: one that a sleep outlasts has not
 /// run out, so a busy machine that keeps the thread waiting never leaves the text plain.
 #[test]
@@ -1575,12 +1585,18 @@ fn a_tiny_budget_reports_the_stop_and_keeps_what_it_finished() {
     assert!(highlighted.lines.iter().all(Vec::is_empty));
 }
 
-/// Cancelling stops highlighting at once, in the middle of a file that would take seconds, and
-/// a cancelled run does not count as one that ran out of time.
+/// Cancelling stops highlighting at once: a run cancelled in the middle of a file returns in a
+/// small part of the time a whole run takes, and does not count as one that ran out of time.
 #[test]
 fn cancellation_stays_prompt() {
     let unit = "pub fn apply(x: u32) -> u32 { x.checked_mul(100).unwrap_or(0) }\n";
-    let text = unit.repeat(50_000);
+    let text = unit.repeat(5_000);
+    // A whole run, which also loads the languages: loading them once per process takes far
+    // longer than stopping, and no cancel can cut it short.
+    let started = Instant::now();
+    assert!(!highlight(&tree("rust"), &text, far()).out_of_time);
+    let whole = started.elapsed();
+
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let (highlighted, after_cancel) = std::thread::scope(|scope| {
         let worker = scope.spawn(|| {
@@ -1589,15 +1605,20 @@ fn cancellation_stays_prompt() {
             let highlighted = highlight(&tree("rust"), &text, deadline);
             (highlighted, Instant::now())
         });
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(whole / 4);
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         let cancelled = Instant::now();
         let (highlighted, returned) = worker.join().unwrap();
         (highlighted, returned.saturating_duration_since(cancelled))
     });
     assert!(
-        after_cancel < Duration::from_millis(500),
-        "{after_cancel:?} after the cancel"
+        after_cancel < whole / 10,
+        "{after_cancel:?} after the cancel, of {whole:?} for a whole run"
+    );
+    assert_eq!(
+        line_of(&highlighted.lines, 4_999),
+        &[],
+        "the cancel cut the run short"
     );
     assert!(!highlighted.out_of_time);
 }

@@ -68,7 +68,6 @@ mod tree;
 mod tests;
 
 pub use deadline::Deadline;
-use deadline::Meter;
 use languages::Languages;
 pub use notices::notices;
 pub use palette::{Color, Palette};
@@ -525,32 +524,36 @@ fn highlight_in(
     text: &str,
     deadline: Deadline<'_>,
 ) -> Highlighted {
-    let Some(meter) = Meter::new(deadline) else {
+    let Some(limit) = deadline.limit() else {
         return Highlighted {
             lines: into_lines(text, &[]),
             out_of_time: false,
         };
     };
+    // One budget for every stage: the first check that finds it spent or cancelled records why,
+    // and that record alone says whether highlighting ran out.
+    let reached = move || limit.reached();
+    let budget = tree_house::Budget::with_check(&reached, deadline.cancel());
     let row = |name: &str| {
         let index = languages.by_name(name)?;
         Some((index, tree_house::Language::new(u32::try_from(index).ok()?)))
     };
     let runs = match syntax {
         Syntax::TreeHouse(name) => row(name)
-            .map_or_default(|(_, language)| tree::highlight(languages, language, text, &meter)),
+            .map_or_default(|(_, language)| tree::highlight(languages, language, text, &budget)),
         // A variant that cannot be built leaves the data to the row's own injections.
         Syntax::Template { name, data } => row(name).map_or_default(|(index, language)| {
             let language = languages.variant(index, data).unwrap_or(language);
-            tree::highlight(languages, language, text, &meter)
+            tree::highlight(languages, language, text, &budget)
         }),
         Syntax::Bat(name) => {
-            bat::by_name(name).map_or_default(|syntax| bat::highlight(syntax, text, &meter))
+            bat::by_name(name).map_or_default(|syntax| bat::highlight(syntax, text, &budget).runs)
         }
         Syntax::Plain => Vec::new(),
     };
     Highlighted {
         lines: into_lines(text, &runs),
-        out_of_time: meter.ran_out(),
+        out_of_time: budget.stopped() == Some(tree_house::Error::Timeout),
     }
 }
 

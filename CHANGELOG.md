@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Breaking: a `Deadline` counts the highlighting thread's CPU time instead of wall time, so a busy machine makes highlighting slower but never leaves a file plain.** It counts from its creation on the thread that creates it and cannot move to another, so create it on the thread that highlights. tree-house and bat's syntaxes now spend one budget, and `Deadline::remaining` and `Deadline::instant` are gone: check `Deadline::expired` instead.
-- **Breaking: `highlight` returns `Highlighted`, whose `lines` are the spans it returned before and whose `out_of_time` says whether the deadline ran out and left the rest plain**, so a viewer can say so instead of silently showing the file plain.
+- **Breaking: a `Deadline` counts the highlighting thread's CPU time instead of wall time, so a busy machine makes highlighting slower but never leaves a file plain.** It counts from its creation on the thread that creates it and cannot move to another, so create it on the thread that highlights. tree-house and bat's syntaxes now spend one budget, and `Deadline::remaining` and `Deadline::instant` are gone: check `Deadline::expired` instead. The thread's CPU clock is read on Linux, macOS and Windows, the targets illumine supports.
+- **Breaking: `highlight` returns `Highlighted`, whose `lines` are the spans it returned before and whose `out_of_time` says whether the deadline ran out and left the rest plain**, so a viewer can say so instead of silently showing the file plain. It is `true` only when the deadline cut highlighting short, and an injection bat highlights keeps the lines bat finished before the deadline ran out.
 
 ## v0.3.1
 

@@ -1,7 +1,7 @@
 //! The thread's CPU clock on Windows: `GetThreadTimes`' kernel and user times.
 //!
-//! They advance in whole scheduler ticks, about 15.6 ms by default, so a deadline on them can
-//! run over by up to a tick.
+//! They advance in whole scheduler ticks, about 15.6 ms by default, so a deadline on them is
+//! noticed up to a tick late, on top of the work until the next check.
 
 use std::time::Duration;
 
