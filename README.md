@@ -126,11 +126,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = "let answer = 42;\n";
     let syntax = illumine::resolve_token("rust");
     let deadline = Deadline::after(Duration::from_secs(10));
-    let lines = illumine::highlight(&syntax, source, deadline);
+    let highlighted = illumine::highlight(&syntax, source, deadline);
     let palette = Palette::named("github-dark").ok_or("no such palette")?;
 
     // One entry per line: each span is a byte range in its line and a tone.
-    for (line, spans) in source.split_inclusive('\n').zip(&lines) {
+    for (line, spans) in source.split_inclusive('\n').zip(&highlighted.lines) {
         for (range, tone) in spans {
             let color = palette.color(*tone).unwrap_or(palette.text);
             println!("{color} {:?}", &line[range.clone()]);
@@ -156,8 +156,10 @@ Text between spans has no tone; in this example, that is `answer` and the spaces
 - **Colors:** `palette.color(tone)` returns the tone's color, `Color { red, green, blue }`, with
   8-bit channels to convert to your toolkit's color type. It returns `None` only for plain text,
   which takes `palette.text`. The palettes are [listed below](#palettes).
-- **The deadline** is a time budget for huge or pathological input. Once it runs out, the rest of
-  the text stays plain, or all of it, if the parse itself did not finish.
+- **The deadline** is a budget of CPU time for huge or pathological input, counted on the thread
+  that creates it, so a busy machine makes highlighting slower but never plain. Create it on the
+  thread that highlights. Once it runs out, the rest of the text stays plain, or all of it, if
+  the parse itself did not finish, and `highlighted.out_of_time` is `true`.
 
 In a checkout of this repository,
 [`examples/terminal.rs`](crates/illumine/examples/terminal.rs) prints a Rust snippet in 24-bit
@@ -182,9 +184,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source = "let answer = 42;\n";
     let syntax = illumine::resolve_token("rust");
     let deadline = Deadline::after(Duration::from_secs(10));
-    let lines = illumine::highlight(&syntax, source, deadline);
+    let highlighted = illumine::highlight(&syntax, source, deadline);
 
-    let code = illumine_html::code(source, &lines);
+    let code = illumine_html::code(source, &highlighted.lines);
     println!(r#"<pre><code class="language-rust">{code}</code></pre>"#);
 
     let css = illumine_html::stylesheet(

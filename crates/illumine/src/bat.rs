@@ -7,14 +7,14 @@
 //! Skipping only the long line and going on would carry the wrong state past it, as after an
 //! unterminated string.
 //! Each input is parsed from its start with one [`ParseState`] and one [`ScopeStack`], and the
-//! deadline is checked between lines; once it passes, the rest of the input stays plain.
+//! budget is checked before each line; once it runs out, the rest of the input stays plain.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
+use tree_house::Budget;
 
-use super::Deadline;
 use super::tones::{Tone, scope_tone};
 use super::{Run, Runs};
 
@@ -99,15 +99,27 @@ pub(super) fn fits(text: &str) -> bool {
     text.split('\n').all(|line| line.len() <= MAX_LINE_BYTES)
 }
 
-/// Highlights `text` from its start as `syntax`: its runs in bytes of `text`, without plain
-/// ones.
+/// What [`highlight`] made of a text.
+pub(super) struct Output {
+    /// The runs in bytes of the text, without plain ones.
+    pub(super) runs: Vec<Run>,
+    /// The end of the stretch from the text's start that is done, plain lines included: the
+    /// whole text, unless the budget stopped highlighting before a line.
+    pub(super) end: usize,
+}
+
+/// Highlights `text` from its start as `syntax`.
 ///
-/// Nothing is highlighted when a line is too long, and nothing after the line at which
-/// `deadline` passes or syntect fails.
-pub(super) fn highlight(syntax: &SyntaxReference, text: &str, deadline: Deadline<'_>) -> Vec<Run> {
+/// Nothing is highlighted when a line is too long, and nothing after the line at which syntect
+/// fails; either leaves the whole text done.
+/// The budget is checked before each line, so a stop leaves exactly the lines before it done.
+pub(super) fn highlight(syntax: &SyntaxReference, text: &str, budget: &Budget<'_>) -> Output {
     let mut runs = Runs::default();
     if !fits(text) {
-        return runs.into_vec();
+        return Output {
+            runs: runs.into_vec(),
+            end: text.len(),
+        };
     }
     let mut state = ParseState::new(syntax);
     let mut stack = ScopeStack::new();
@@ -116,8 +128,11 @@ pub(super) fn highlight(syntax: &SyntaxReference, text: &str, deadline: Deadline
     let mut line = String::new();
     let mut line_start = 0;
     for piece in text.split_inclusive('\n') {
-        if deadline.expired() {
-            break;
+        if budget.check().is_err() {
+            return Output {
+                runs: runs.into_vec(),
+                end: line_start,
+            };
         }
         let content = piece.strip_suffix('\n').unwrap_or(piece);
         let content = content.strip_suffix('\r').unwrap_or(content);
@@ -151,7 +166,10 @@ pub(super) fn highlight(syntax: &SyntaxReference, text: &str, deadline: Deadline
         }
         line_start += piece.len();
     }
-    runs.into_vec()
+    Output {
+        runs: runs.into_vec(),
+        end: text.len(),
+    }
 }
 
 /// The tones of scopes seen so far, as reading a scope's name allocates.

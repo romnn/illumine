@@ -59,7 +59,7 @@ pub fn shell_session(source: &str, deadline: Deadline<'_>) -> String {
             html.push_str(r#"punctuation">$</span> "#);
             html.push_str(&code(
                 command,
-                &illumine::highlight(&bash, command, deadline),
+                &illumine::highlight(&bash, command, deadline).lines,
             ));
         } else {
             // Output

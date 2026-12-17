@@ -9,7 +9,6 @@ use syntect::parsing::SyntaxReference;
 use tree_house::highlighter::Highlighter;
 use tree_house::{Budget, LanguageLoader, OwnedInjectionLanguageMarker, UnresolvedInjection};
 
-use super::Deadline;
 use super::languages::{BAT_MARKER, Languages, PLAIN_MARKER};
 use super::registry::Engine;
 use super::tones::Tone;
@@ -18,16 +17,16 @@ use super::{Run, Runs, bat};
 /// Highlights `text` as `language`, a tree-house-tier row or a template's variant: its runs in
 /// bytes of `text`, ordered and without plain ones.
 ///
-/// One deadline bounds it all: tree-house's parse, injections and locals get the time left as
-/// their timeout, and the highlighter's queries a [`Budget`] of the time left after them.
+/// One `budget` bounds tree-house's parse, injections, locals and highlighter, and the bat
+/// injections after them.
 /// Nothing is highlighted when the parse does not finish in time, and nothing after the point
-/// where the highlighter runs out; an injection bat highlights after the deadline keeps the
-/// host's tones.
+/// where the highlighter runs out; the lines of an injection bat did not reach keep the host's
+/// tones.
 pub(super) fn highlight(
     languages: &Languages,
     language: tree_house::Language,
     text: &str,
-    deadline: Deadline<'_>,
+    budget: &Budget<'_>,
 ) -> Vec<Run> {
     if languages.config_of(language).is_none() {
         return Vec::new();
@@ -41,24 +40,23 @@ pub(super) fn highlight(
         0,
         u32::MAX,
     );
-    let Ok(syntax) = tree_house::Syntax::new_with_ranges_and_cancel(
+    let Ok(syntax) = tree_house::Syntax::new_with_ranges_and_budget(
         source,
         language,
-        deadline.remaining(),
-        deadline.cancel(),
+        budget,
         languages,
         vec![whole],
     ) else {
         return Vec::new();
     };
-    let budget = Budget::new(deadline.remaining(), deadline.cancel());
-    let host = host_runs(&syntax, source, languages, &budget);
-    // A spent budget is a passed deadline: bat would not start anyway.
+    let host = host_runs(&syntax, source, languages, budget);
+    // A highlighter halts when the time runs out or the work is cancelled: bat would not start
+    // anyway.
     if host.halted {
         return host.runs;
     }
     let injections = syntax.unresolved_injections(u32::MAX);
-    bridge(host.runs, &injections, languages, text, deadline)
+    bridge(host.runs, &injections, languages, text, budget)
 }
 
 /// What tree-house's highlighter made of a host document.
@@ -117,19 +115,18 @@ pub(super) fn host_runs(
 ///
 /// Each injection is one input to bat, its ranges joined in order, so a construct may continue
 /// across the host's gaps but never from one injection into another.
+/// Once `budget` stops bat, the lines it finished replace the host's tones, and everything
+/// after them keeps them.
 fn bridge(
     host: Vec<Run>,
     injections: &[UnresolvedInjection],
     languages: &Languages,
     text: &str,
-    deadline: Deadline<'_>,
+    budget: &Budget<'_>,
 ) -> Vec<Run> {
     let mut cleared: Vec<Range<usize>> = Vec::new();
     let mut added: Vec<Run> = Vec::new();
     for injection in injections {
-        if deadline.expired() {
-            break;
-        }
         let Some(syntax) = bat_syntax(languages, &injection.marker) else {
             continue;
         };
@@ -140,13 +137,13 @@ fn bridge(
             .filter(|range| range.start < range.end)
             .collect();
         let input = Joined::new(text, &ranges);
-        let runs = bat::highlight(syntax, &input.text, deadline);
-        // An injection whose runs are not mapped in time keeps the host's tones.
-        let Some(runs) = input.to_host(&runs, deadline) else {
+        let output = bat::highlight(syntax, &input.text, budget);
+        added.extend(input.to_host(&output.runs));
+        cleared.extend(input.host_ranges(output.end));
+        // bat stops short only once the budget is out, which no later injection gets past.
+        if output.end < input.text.len() {
             break;
-        };
-        added.extend(runs);
-        cleared.extend(ranges);
+        }
     }
     overlay(host, cleared, added)
 }
@@ -189,9 +186,6 @@ fn bat_syntax(
     }
 }
 
-/// How many runs [`Joined::to_host`] maps between two looks at the clock.
-const DEADLINE_STRIDE: usize = 256;
-
 /// An injection's ranges joined into one text, which maps its offsets back to the host's.
 struct Joined<'a> {
     text: Cow<'a, str>,
@@ -230,19 +224,26 @@ impl<'a> Joined<'a> {
         Self { text, pieces }
     }
 
+    /// The host's ranges under the first `end` bytes of the joined text.
+    fn host_ranges(&self, end: usize) -> impl Iterator<Item = Range<usize>> {
+        self.pieces
+            .iter()
+            .take_while(move |piece| piece.joined < end)
+            .map(move |piece| {
+                piece.host.start..piece.host.start + piece.host.len().min(end - piece.joined)
+            })
+    }
+
     /// `runs`, ordered runs in bytes of the joined text, as runs in bytes of the host, each split
-    /// where it crosses from one range to the next; `None` when `deadline` passes first.
+    /// where it crosses from one range to the next.
     ///
     /// The runs and the pieces are both in order, so one cursor walks the pieces once, and the
-    /// work grows with the runs and the pieces, not with their product.
-    fn to_host(&self, runs: &[Run], deadline: Deadline<'_>) -> Option<Vec<Run>> {
+    /// work grows with the runs and the pieces, not with their product, so it stays small next
+    /// to the highlighting that made the runs.
+    fn to_host(&self, runs: &[Run]) -> Vec<Run> {
         let mut mapped = Vec::with_capacity(runs.len());
         let mut first = 0;
-        for (index, run) in runs.iter().enumerate() {
-            // Reading the clock costs more than mapping a run, so it is read every so many.
-            if index % DEADLINE_STRIDE == 0 && deadline.expired() {
-                return None;
-            }
+        for run in runs {
             // Pieces that end before this run end before every later one.
             while self
                 .pieces
@@ -266,7 +267,7 @@ impl<'a> Joined<'a> {
                 }
             }
         }
-        Some(mapped)
+        mapped
     }
 }
 
@@ -336,9 +337,13 @@ fn to_usize(offset: u32) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
+    use indoc::formatdoc;
+
     use super::*;
+    use crate::into_lines;
 
     /// A host of `count` pieces, `x` each, between `{{a}}` actions, and the pieces joined.
     fn pieces(count: usize) -> (String, Vec<Range<usize>>) {
@@ -362,9 +367,7 @@ mod tests {
             })
             .collect();
         let started = Instant::now();
-        let mapped = joined
-            .to_host(&runs, Deadline::after(Duration::from_secs(600)))
-            .unwrap_or_default();
+        let mapped = joined.to_host(&runs);
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "{:?}",
@@ -379,30 +382,129 @@ mod tests {
         );
 
         // A run across three pieces splits into one run per piece.
-        let across = joined
-            .to_host(
-                &[Run {
-                    range: 1..4,
-                    tone: Tone::String,
-                }],
-                Deadline::after(Duration::from_secs(600)),
-            )
-            .unwrap_or_default();
+        let across = joined.to_host(&[Run {
+            range: 1..4,
+            tone: Tone::String,
+        }]);
         let ranges: Vec<Range<usize>> = across.into_iter().map(|run| run.range).collect();
         assert_eq!(ranges, [6..7, 12..13, 18..19]);
     }
 
-    /// A deadline that passed stops the mapping, so the injection keeps the host's tones.
+    /// What tree-house made of a Markdown document.
+    struct Markdown {
+        /// The host runs.
+        host: Vec<Run>,
+        /// The injections it left to bat.
+        injections: Vec<UnresolvedInjection>,
+    }
+
+    /// A Markdown document parsed and highlighted by tree-house with all the time it needs.
+    fn markdown(text: &str) -> Markdown {
+        let languages = Languages::standard();
+        let index = languages.by_name("markdown").unwrap();
+        let language = tree_house::Language::new(u32::try_from(index).unwrap());
+        let source = RopeSlice::from(text);
+        let syntax =
+            tree_house::Syntax::new(source, language, Duration::from_secs(600), languages).unwrap();
+        let ample = Budget::new(Duration::from_secs(600), None);
+        let host = host_runs(&syntax, source, languages, &ample);
+        assert!(!host.halted);
+        Markdown {
+            host: host.runs,
+            injections: syntax.unresolved_injections(u32::MAX),
+        }
+    }
+
+    /// The tone of the first byte of the zero-based `line` of `text` in `runs`.
+    fn tone_at_line(runs: &[Run], text: &str, line: usize) -> Tone {
+        into_lines(text, runs)
+            .get(line)
+            .and_then(|spans| spans.first())
+            .filter(|(range, _)| range.start == 0)
+            .map_or(Tone::Plain, |(_, tone)| *tone)
+    }
+
+    /// A Kotlin fence of `lines` lines after a heading, which tree-house leaves to bat.
+    fn kotlin_fence(lines: usize) -> String {
+        let body = "fun main() { val answer = 42 }\n".repeat(lines);
+        formatdoc! {"
+            # Title
+            ```kotlin
+            {body}```
+        "}
+    }
+
+    /// A budget that stops bat part of the way through a fence keeps the lines bat finished,
+    /// and the lines after them keep the host's tones.
     #[test]
-    fn a_passed_deadline_stops_the_mapping() {
-        let (host, ranges) = pieces(10);
-        let joined = Joined::new(&host, &ranges);
-        let runs = [Run {
-            range: 0..10,
-            tone: Tone::Keyword,
-        }];
-        let passed = Deadline::after(Duration::ZERO);
-        std::thread::sleep(Duration::from_millis(1));
-        assert_eq!(joined.to_host(&runs, passed), None);
+    fn a_stopped_bridge_keeps_the_lines_bat_finished() {
+        let text = kotlin_fence(300);
+        let Markdown { host, injections } = markdown(&text);
+        // bat checks the budget before each line, so it finishes the fence's first 100 lines.
+        let checks = AtomicUsize::new(0);
+        let spent_after_100_lines = || checks.fetch_add(1, Ordering::Relaxed) >= 100;
+        let budget = Budget::with_check(&spent_after_100_lines, None);
+        let runs = bridge(
+            host.clone(),
+            &injections,
+            Languages::standard(),
+            &text,
+            &budget,
+        );
+        assert_eq!(budget.stopped(), Some(tree_house::Error::Timeout));
+        // The fence's first line is line 2 of the text.
+        assert_eq!(tone_at_line(&runs, &text, 2), Tone::Keyword);
+        assert_eq!(tone_at_line(&runs, &text, 2 + 99), Tone::Keyword);
+        assert_eq!(
+            tone_at_line(&runs, &text, 2 + 100),
+            tone_at_line(&host, &text, 2 + 100)
+        );
+        assert_eq!(
+            tone_at_line(&runs, &text, 2 + 299),
+            tone_at_line(&host, &text, 2 + 299)
+        );
+    }
+
+    /// A budget that stops bat before its first line leaves the whole fence in the host's tones.
+    #[test]
+    fn a_bridge_stopped_at_once_keeps_the_host_tones() {
+        let text = kotlin_fence(10);
+        let Markdown { host, injections } = markdown(&text);
+        let spent = || true;
+        let budget = Budget::with_check(&spent, None);
+        let runs = bridge(
+            host.clone(),
+            &injections,
+            Languages::standard(),
+            &text,
+            &budget,
+        );
+        assert_eq!(budget.stopped(), Some(tree_house::Error::Timeout));
+        assert_eq!(runs, host);
+    }
+
+    /// An injection bat has no syntax for needs no highlighting, so a budget that has run out
+    /// does not stop anything there.
+    #[test]
+    fn a_spent_budget_skips_an_injection_bat_cannot_highlight_without_a_stop() {
+        let text = indoc::indoc! {"
+            # Title
+            ```nonsense
+            words
+            ```
+        "};
+        let Markdown { host, injections } = markdown(text);
+        assert!(!injections.is_empty(), "the fence is left unresolved");
+        let spent = || true;
+        let budget = Budget::with_check(&spent, None);
+        let runs = bridge(
+            host.clone(),
+            &injections,
+            Languages::standard(),
+            text,
+            &budget,
+        );
+        assert_eq!(budget.stopped(), None);
+        assert_eq!(runs, host);
     }
 }

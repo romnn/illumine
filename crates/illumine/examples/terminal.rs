@@ -18,9 +18,10 @@ const SOURCE: &str = indoc::indoc! {r#"
 fn main() -> eyre::Result<()> {
     let palette = Palette::named("github-dark").ok_or_eyre("github-dark is a built-in palette")?;
     let syntax = illumine::resolve_token("rust");
-    let lines = illumine::highlight(&syntax, SOURCE, Deadline::after(Duration::from_secs(10)));
+    let highlighted =
+        illumine::highlight(&syntax, SOURCE, Deadline::after(Duration::from_secs(10)));
 
-    for (line, spans) in SOURCE.split_inclusive('\n').zip(&lines) {
+    for (line, spans) in SOURCE.split_inclusive('\n').zip(&highlighted.lines) {
         let mut at = 0;
         // Each span is a range in bytes of its line and the tone its text takes; the text
         // between spans is plain and keeps the terminal's own color.

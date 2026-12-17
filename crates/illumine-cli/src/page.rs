@@ -184,7 +184,7 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                     Kind::Console => illumine_html::shell_session(&source, deadline),
                     Kind::Code(syntax) => illumine_html::code(
                         &source,
-                        &illumine::highlight(&syntax, &source, deadline),
+                        &illumine::highlight(&syntax, &source, deadline).lines,
                     ),
                 };
                 end.before(&html, ContentType::Html);
