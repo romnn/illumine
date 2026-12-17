@@ -1323,7 +1323,7 @@ fn a_bat_fence_is_highlighted_by_bat() {
             ("```", Tone::Punctuation),
             ("fun", Tone::Keyword),
             ("fun ⟨main⟩", Tone::Function),
-            ("main⟨()⟩", Tone::Plain),
+            ("val ⟨s⟩", Tone::Plain),
             (r#""x""#, Tone::String),
         ],
     );
