@@ -237,24 +237,18 @@ license = "MIT"
 
 # tmux's configuration, which Helix highlights as Bash, which misreads tmux's syntax, such as the
 # key of `bind |` as a pipe. Helix has no tmux row, so sync leaves this one as it is.
-# The grammar's repository commits its generated parser only to its `main` branch, which its CI
-# force-pushes, so the pin is a commit of that branch.
-# Its queries are illumine's, taken from the grammar's own; the shell commands it runs are Bash,
-# and its formats inject `tmuxf`, which has no grammar here, so they stay strings.
+# Its grammar comes from the tree-sitter-tmux crate, whose parser the grammar's repository commits
+# only to a branch its CI force-pushes, and its queries are illumine's, taken from the grammar's
+# own, with the shell commands it runs injected as Bash and its formats left strings.
+# The grammar reads an unquoted `#` as a comment, so a `%if #{…}` condition is one.
 [[language]]
 name = "tmux"
 tier = "tree-house"
 queries = "tmux"
 local-queries = true
-injection-regex = "tmux"
+linked = "tmux"
 filenames = [".tmux.conf", "tmux.conf"]
 globs = ["tmux/*.conf"]
-
-[language.grammar]
-git = "https://github.com/Freed-Wu/tree-sitter-tmux"
-rev = "aefc10952f29591208623f8c5e28885fcdbc1379"
-sources = ["parser.c"]
-license = "MIT"
 
 # Markdown and its inline grammar come from the tree-sitter-md crate, which code-review's
 # formatting proof links too.

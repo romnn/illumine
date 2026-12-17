@@ -139,10 +139,11 @@ impl Resolved {
 ///
 /// 1. chezmoi's shared templates, Go templates under `.chezmoitemplates` whatever their names,
 ///    then a template row's extension as the file's last, such as `.j2`;
-/// 2. the registry's exact file names, globs, then extensions (`.h` is C);
-/// 3. chezmoi's target name, for a chezmoi source such as `dot_zshrc`, so that bat does not read
-///    `dot_tmux.conf` as an nginx `.conf`;
-/// 4. bat's syntaxes by file name and extension;
+/// 2. the registry's exact file names, globs, then extensions (`.h` is C), on the path and then
+///    on chezmoi's target name for a source whose content is its target's, so `dot_tmux.conf` is
+///    tmux's `.tmux.conf` rather than what bat makes of a `.conf`;
+/// 3. bat's syntaxes by file name and extension;
+/// 4. chezmoi's target name, for a chezmoi source such as `dot_zshrc`;
 /// 5. the registry's interpreters, from a `#!` first line, `/usr/bin/env -S` and versions such as
 ///    `python3.12` read as Helix reads them, and `env`'s arguments as `env` reads them;
 /// 6. bat's syntaxes by first line, `#!` lines included;
@@ -295,6 +296,19 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
         }
         None => {}
     }
+    // By the registry's detection of chezmoi's target name, for a source whose content is its
+    // target's
+    if let Some(chezmoi::Source {
+        kind: chezmoi::Kind::Target,
+        target,
+    }) = chezmoi::source(path)
+        && let Some(resolved) = languages.data_by_path(&target).and_then(of_row)
+    {
+        return resolved;
+    }
+    if let Some(found) = bat::by_path(path) {
+        return of_bat(found);
+    }
     // By chezmoi's target name
     if let Some(data) =
         chezmoi::source(path).and_then(|source| chezmoi_data(languages, &source, text, Some(text)))
@@ -305,9 +319,6 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
             Data::Plain => None,
         }
         .unwrap_or(Resolved::PLAIN);
-    }
-    if let Some(found) = bat::by_path(path) {
-        return of_bat(found);
     }
     // By first line
     let interpreter = text.lines().next().and_then(languages::interpreter);

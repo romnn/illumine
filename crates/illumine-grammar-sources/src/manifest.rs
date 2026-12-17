@@ -26,6 +26,7 @@ pub const LINKED: &[&str] = &[
     "toml",
     "markdown",
     "markdown.inline",
+    "tmux",
 ];
 
 /// Helix's repository, whose queries illumine embeds at the manifest's `helix` commit.

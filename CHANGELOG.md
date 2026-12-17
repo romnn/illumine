@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Highlight tmux configuration with a tmux grammar instead of Bash.** `.tmux.conf`, `tmux.conf` and `.conf` files in a `tmux` folder, such as `~/.config/tmux/tmux.conf`, are tmux's, and so is chezmoi's `dot_tmux.conf`, since a chezmoi source's target name now decides before bat's syntaxes read its own name, which took `.conf` for nginx; the shell commands they run are Bash, and their formats are strings, since illumine has no grammar for tmux's format language.
+- **Highlight tmux configuration with the tree-sitter-tmux crate, which illumine now links, instead of Bash.** `.tmux.conf`, `tmux.conf` and `.conf` files in a `tmux` folder, such as `~/.config/tmux/tmux.conf`, are tmux's, and so is chezmoi's `dot_tmux.conf`: a chezmoi source whose content is its target's takes the row its target's name has ahead of what bat makes of its own name. The shell commands tmux runs are Bash, and its formats, the condition of `if-shell -F` included, are strings, since illumine has no grammar for tmux's format language.
 
 ## v0.4.0
 

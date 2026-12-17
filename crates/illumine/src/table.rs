@@ -132,7 +132,7 @@ mod tests {
     /// errors.
     #[test]
     fn every_grammar_parses() {
-        let samples: [(&str, LanguageFn, &str); 21] = [
+        let samples: [(&str, LanguageFn, &str); 20] = [
             ("bash", BASH, "echo hi\n"),
             ("c", C, "int main(void) { return 0; }\n"),
             (
@@ -188,7 +188,6 @@ mod tests {
             ),
             ("powershell", POWERSHELL, "Write-Host hi\n"),
             ("ruby", RUBY, "puts 1\n"),
-            ("tmux", TMUX, "set -g mouse on\n"),
             ("twig", TWIG, "<p>{{ user.name|upper }}</p>\n"),
             ("yaml", YAML, "a: 1\n"),
         ];

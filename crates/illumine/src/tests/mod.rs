@@ -578,7 +578,8 @@ fn hellnah_policies_highlight_their_when_values_as_cel() {
 
 /// tmux's configuration takes the tmux grammar: commands are keywords, flags and option names
 /// special, formats strings even across a `\` continuation, `|` a key rather than Bash's pipe,
-/// and a shell command Bash, while a comment after all of them stays a comment.
+/// and a shell command Bash, but not the condition of `if-shell -F`, a format, while a comment
+/// after all of them stays a comment.
 #[test]
 fn tmux_configuration_highlights_its_commands_and_runs_bash() {
     let text = indoc! {r"
@@ -589,6 +590,7 @@ fn tmux_configuration_highlights_its_commands_and_runs_bash() {
           '#{?#{pane_active},#[bold],}#{pane_index} #{pane_current_command}'
         bind | split-window -h
         bind r run-shell 'tmux source-file ~/.tmux.conf && echo reloaded'
+        if-shell -F '#{pane_in_mode}' { send-keys q }
         # A comment that says if, then and done stays a comment.
         set -g history-limit 50000
     "};
@@ -621,6 +623,9 @@ fn tmux_configuration_highlights_its_commands_and_runs_bash() {
             ("'⟨tmux⟩ source-file", Tone::Function),
             ("⟨&&⟩", Tone::Operator),
             ("⟨echo⟩", Tone::Function),
+            ("if-shell ⟨-F⟩", Tone::Special),
+            ("'#{pane_in_mode}'", Tone::String),
+            ("⟨send-keys⟩", Tone::Keyword),
             (
                 "# A comment that says if, then and done stays a comment.",
                 Tone::Comment,
@@ -630,8 +635,8 @@ fn tmux_configuration_highlights_its_commands_and_runs_bash() {
     );
 }
 
-/// tmux's configuration is found by its file names, by a `.conf` file in a `tmux` folder, and as
-/// chezmoi's source of `.tmux.conf`, ahead of Bash, whose row Helix gives the names.
+/// tmux's configuration is found by its file names and by a `.conf` file in a `tmux` folder,
+/// ahead of Bash, whose row Helix gives the names, and a fence names it by its row's name.
 #[test]
 fn tmux_configuration_is_detected() {
     for path in [
@@ -640,11 +645,11 @@ fn tmux_configuration_is_detected() {
         "etc/tmux.conf",
         "home/.config/tmux/tmux.conf",
         "home/.config/tmux/theme.conf",
-        "dotfiles/dot_tmux.conf",
     ] {
         assert_eq!(resolve(path, "").syntax, tree("tmux"), "{path}");
     }
     assert_eq!(resolve("home/.bashrc", "").syntax, tree("bash"));
+    assert_eq!(resolve_token("tmux"), tree("tmux"));
 }
 
 /// Bash: an expansion inside a string resets to plain, as Helix's `@none` asks.
@@ -1825,8 +1830,8 @@ fn fence_names_resolve_as_injections_do() {
 }
 
 /// The scopes key is the selected row's linked grammar before its tier picks an engine, so
-/// JSON with comments and JSON-LD keep JSON's, hellnah's policies TOML's, Markdown has its
-/// crate's, and nothing else has one.
+/// JSON with comments and JSON-LD keep JSON's, hellnah's policies TOML's, Markdown and tmux
+/// have their crates', and nothing else has one.
 #[test]
 fn scopes_name_the_rows_linked_grammar() {
     assert_eq!(resolve("web/tsconfig.json", "{}").scopes, Some("json"));
@@ -1835,6 +1840,7 @@ fn scopes_name_the_rows_linked_grammar() {
     assert_eq!(resolve("site/person.jsonld", "{}").scopes, Some("json"));
     assert_eq!(resolve("hellnah/policy.toml", "").scopes, Some("toml"));
     assert_eq!(resolve("README.md", "").scopes, Some("markdown"));
+    assert_eq!(resolve(".tmux.conf", "").scopes, Some("tmux"));
     assert_eq!(resolve("build.sh", "").scopes, None, "a fetched grammar");
     assert_eq!(resolve("Main.kt", "").scopes, None, "a bat syntax");
     assert_eq!(resolve("config.json.j2", "{}").scopes, None, "a template");

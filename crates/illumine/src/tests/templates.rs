@@ -183,6 +183,35 @@ fn chezmoi_source_kinds_decide_first() {
     }
 }
 
+/// A chezmoi source whose content is its target's takes the row its target's name has in the
+/// registry ahead of what bat makes of its own name, as its template does, while bat still reads
+/// a name no row has and keeps reading the other kinds of source by their own names.
+#[test]
+fn a_chezmoi_targets_row_comes_before_bat() {
+    let ini = indoc! {"
+        [core]
+        name = demo
+    "};
+    let python = indoc! {"
+        #!/usr/bin/env python3
+        print(1)
+    "};
+    let cases = [
+        ("dotfiles/dot_tmux.conf", "", tree("tmux")),
+        (
+            "dotfiles/dot_tmux.conf.tmpl",
+            "",
+            template("gotmpl", "tmux"),
+        ),
+        ("dotfiles/dot_something.conf", "", bat("nginx")),
+        ("dotfiles/modify_x.ini", ini, bat("INI")),
+        ("dotfiles/run_once_migrate.pl", python, bat("Perl")),
+    ];
+    for (path, text, syntax) in cases {
+        assert_eq!(resolve(path, text).syntax, syntax, "{path}");
+    }
+}
+
 /// A Helm template's text is YAML: keys and values take YAML's tones, while its actions take
 /// Go templates', and template syntax leaves no breadcrumbs.
 #[test]
