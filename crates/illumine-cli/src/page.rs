@@ -320,7 +320,7 @@ mod tests {
         expect_that!(page.blocks, eq(1));
         expect_that!(page.html, contains_substring(r#"<span class="hl-string">"#));
         expect_that!(page.html, contains_substring("petstore"));
-        expect_that!(page.html, not(contains_substring("\"petstore\"")));
+        expect_that!(page.html, not(contains_substring(r#""petstore""#)));
         Ok(())
     }
 
@@ -477,7 +477,11 @@ mod tests {
     /// included, so the page's text content is the program as it was written.
     #[gtest]
     fn keeps_every_byte_of_the_text() -> eyre::Result<()> {
-        let source = "fn a() {}  \r\n\n  let s = \"<b>\"; \t\n// end";
+        let source = indoc! {"
+            fn a() {}  \r
+
+              let s = \"<b>\"; \t
+            // end"};
         let escaped = html_escape::encode_text(source);
         let html = format!(r#"<pre><code class="language-rust">{escaped}</code></pre>"#);
         let page = highlight_page(&html)?;

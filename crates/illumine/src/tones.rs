@@ -2,7 +2,7 @@
 //! for the tree-house tier and the scopes of bat's syntaxes for the bat tier.
 
 /// A highlight class; the palette gives each a color.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumCount)]
 pub enum Tone {
     /// Plain code, such as variables: the default text color.
     Plain,
@@ -57,7 +57,10 @@ pub enum Tone {
 impl Tone {
     /// Every tone, in declaration order, which is also the order of the highlight ids tree-house
     /// carries.
-    pub const ALL: [Self; 24] = [
+    // An array by value, which callers size their own arrays with. The derived count makes a
+    // missing tone a compile error, and `indices_round_trip` checks the order.
+    // ast-grep-ignore: no-hand-listed-enum-variants
+    pub const ALL: [Self; <Self as strum::EnumCount>::COUNT] = [
         Self::Plain,
         Self::Keyword,
         Self::Function,

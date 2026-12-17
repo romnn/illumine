@@ -522,27 +522,30 @@ fn a_second_producer_waits_and_reuses_the_entry() {
     let upstream = dir.path().join("upstream");
     let away = dir.path().join("away");
     let sources = cache_of(dir.path());
-    let lock = fetch::lock(&sources.cache, Pinned::Grammar(&grammar)).unwrap();
-    std::fs::rename(&upstream, &away).unwrap();
-    let (started, attempt) = std::sync::mpsc::channel();
-    let second = std::thread::spawn({
-        let sources = sources.clone();
-        let grammar = grammar.clone();
-        move || {
-            started.send(()).unwrap();
-            sources.locate(&grammar)
-        }
-    });
-    attempt.recv().unwrap();
-    // Time for an unblocked second build to fail its fetch; a waiting one is still waiting.
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!second.is_finished(), "the second build waits for the lock");
+    // The first build holds the lock for the whole block.
+    let (second, first) = {
+        let _lock = fetch::lock(&sources.cache, Pinned::Grammar(&grammar)).unwrap();
+        std::fs::rename(&upstream, &away).unwrap();
+        let (started, attempt) = std::sync::mpsc::channel();
+        let second = std::thread::spawn({
+            let sources = sources.clone();
+            let grammar = grammar.clone();
+            move || {
+                started.send(()).unwrap();
+                sources.locate(&grammar)
+            }
+        });
+        attempt.recv().unwrap();
+        // Time for an unblocked second build to fail its fetch; a waiting one is still waiting.
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!second.is_finished(), "the second build waits for the lock");
 
-    // The holder fetches and publishes, and takes the repository away again before letting go.
-    std::fs::rename(&away, &upstream).unwrap();
-    let first = fetch::produce(&sources.cache, Pinned::Grammar(&grammar)).unwrap();
-    std::fs::remove_dir_all(&upstream).unwrap();
-    drop(lock);
+        // The holder fetches and publishes, and takes the repository away again before letting go.
+        std::fs::rename(&away, &upstream).unwrap();
+        let first = fetch::produce(&sources.cache, Pinned::Grammar(&grammar)).unwrap();
+        std::fs::remove_dir_all(&upstream).unwrap();
+        (second, first)
+    };
     let second = second.join().unwrap().unwrap();
     assert_eq!(second, first);
 }
@@ -753,19 +756,19 @@ fn the_manifest_reads_and_refuses_unusable_rows() {
     // Each change makes one row unusable, and the error says why.
     let refused = [
         (
-            "rev = \"f969cd3ae3f9fbd4e43205431d0ae286014c05b5\"",
-            "rev = \"main\"",
+            r#"rev = "f969cd3ae3f9fbd4e43205431d0ae286014c05b5""#,
+            r#"rev = "main""#,
         ),
-        ("name = \"markdown_inline\"", "name = \"Markdown\""),
-        ("name = \"markdown_inline\"", "name = \"2markdown\""),
-        ("linked = \"rust\"", "linked = \"kotlin\""),
+        (r#"name = "markdown_inline""#, r#"name = "Markdown""#),
+        (r#"name = "markdown_inline""#, r#"name = "2markdown""#),
+        (r#"linked = "rust""#, r#"linked = "kotlin""#),
         ("queries = \"rust\"\n", ""),
-        ("bat = \"SQL\"", ""),
-        ("extensions = [\"sql\"]", "globs = [\"Makefile\"]"),
-        ("extensions = [\"rs\"]", "extensions = [\".rs\"]"),
-        ("markdown\\\\.inline", "markdown("),
-        ("locked = [\"grammar\"]", "locked = [\"aliases\"]"),
-        ("name = \"sql\"", "name = \"rust\""),
+        (r#"bat = "SQL""#, ""),
+        (r#"extensions = ["sql"]"#, r#"globs = ["Makefile"]"#),
+        (r#"extensions = ["rs"]"#, r#"extensions = [".rs"]"#),
+        (r"markdown\\.inline", "markdown("),
+        (r#"locked = ["grammar"]"#, r#"locked = ["aliases"]"#),
+        (r#"name = "sql""#, r#"name = "rust""#),
     ];
     for (from, to) in refused {
         assert!(text.contains(from), "{from}");
@@ -834,7 +837,7 @@ fn the_manifest_folds_additions_into_detection() {
     assert_eq!(rust.extensions, ["rs", "rs.in"]);
     assert_eq!(rust.filenames, ["Rustfile"]);
 
-    let dotted = text.replacen("\"rs.in\"", "\".rs.in\"", 1);
+    let dotted = text.replacen(r#""rs.in""#, r#"".rs.in""#, 1);
     assert!(matches!(
         Manifest::parse(&dotted),
         Err(ParseError::Invalid(Error::Language {
@@ -842,7 +845,7 @@ fn the_manifest_folds_additions_into_detection() {
             ..
         }))
     ));
-    let globs = text.replacen("filenames = [\"Rustfile\"]", "globs = [\"*.rs\"]", 1);
+    let globs = text.replacen(r#"filenames = ["Rustfile"]"#, r#"globs = ["*.rs"]"#, 1);
     assert!(matches!(Manifest::parse(&globs), Err(ParseError::Toml(_))));
 }
 
@@ -902,8 +905,8 @@ fn the_manifest_reads_templates_and_shared_grammars() {
     // Data without node kinds, or with a kind that is not one, and local queries without a
     // directory are refused.
     let refused = [
-        ("nodes = [\"content\"]", "nodes = []"),
-        ("nodes = [\"content\"]", "nodes = [\"(content) @x\"]"),
+        (r#"nodes = ["content"]"#, "nodes = []"),
+        (r#"nodes = ["content"]"#, r#"nodes = ["(content) @x"]"#),
         ("queries = \"ejs\"\n", ""),
     ];
     // Rows that pin a shared grammar differently are refused.

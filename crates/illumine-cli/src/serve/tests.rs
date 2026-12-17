@@ -3,11 +3,13 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use color_eyre::eyre;
 use googletest::prelude::*;
+use indoc::indoc;
+use parking_lot::Mutex;
 
 use super::*;
 
@@ -58,9 +60,7 @@ impl Origin {
                             body.extend_from_slice(&byte);
                         }
                     }
-                    seen.lock()
-                        .unwrap()
-                        .push(head + &String::from_utf8_lossy(&body));
+                    seen.lock().push(head + &String::from_utf8_lossy(&body));
                     if let Err(err) = stream.write_all(&response) {
                         eprintln!("the origin failed to answer: {err}");
                     }
@@ -72,12 +72,7 @@ impl Origin {
 
     /// The last request the origin got.
     fn last(&self) -> String {
-        self.seen
-            .lock()
-            .unwrap()
-            .last()
-            .cloned()
-            .unwrap_or_default()
+        self.seen.lock().last().cloned().unwrap_or_default()
     }
 }
 
@@ -110,6 +105,14 @@ fn response(status: &str, fields: &[&str], body: &str) -> Vec<u8> {
         lines.push(format!("Content-Length: {}", body.len()));
     }
     format!("{}\r\n\r\n{body}", lines.join("\r\n")).into_bytes()
+}
+
+/// A raw request of the request line `line`, the fields `fields` and `body`, which brings its
+/// own framing.
+fn request(line: &str, fields: &[&str], body: &str) -> String {
+    let mut lines = vec![line];
+    lines.extend(fields);
+    format!("{}\r\n\r\n{body}", lines.join("\r\n"))
 }
 
 /// The address of a proxy in front of the upstream at `upstream`, such as `http://127.0.0.1:80`,
@@ -186,7 +189,7 @@ fn full_pages_are_highlighted_with_their_own_metadata() -> eyre::Result<()> {
             "200 OK",
             &[
                 "Content-Type: text/html; charset=UTF-8",
-                "ETag: \"page\"",
+                r#"ETag: "page""#,
                 "Last-Modified: Sun, 29 Nov 2026 11:00:00 GMT",
                 "Accept-Ranges: bytes",
                 "Cache-Control: max-age=60",
@@ -201,7 +204,11 @@ fn full_pages_are_highlighted_with_their_own_metadata() -> eyre::Result<()> {
     let address = proxy(&origin)?;
     let got = exchange(
         &address,
-        "GET /sub/page/?q=1 HTTP/1.1\r\nHost: preview.test\r\nConnection: close\r\n\r\n",
+        &request(
+            "GET /sub/page/?q=1 HTTP/1.1",
+            &["Host: preview.test", "Connection: close"],
+            "",
+        ),
     )?;
 
     let highlighted = page::highlight_page(PAGE)?.html;
@@ -271,7 +278,7 @@ fn ineligible_responses_are_relayed_verbatim() -> eyre::Result<()> {
             response(
                 "302 Found",
                 &["Content-Type: text/html", "Location: /sub/"],
-                "<a href=\"/sub/\">moved</a>",
+                r#"<a href="/sub/">moved</a>"#,
             ),
         ),
     ];
@@ -279,7 +286,10 @@ fn ineligible_responses_are_relayed_verbatim() -> eyre::Result<()> {
         let expected = parse(&raw);
         let origin = Origin::new(move |_| raw.clone())?;
         let address = proxy(&origin)?;
-        let got = exchange(&address, "GET / HTTP/1.1\r\nConnection: close\r\n\r\n")?;
+        let got = exchange(
+            &address,
+            &request("GET / HTTP/1.1", &["Connection: close"], ""),
+        )?;
         expect_that!(got.status, eq(&expected.status), "{case}");
         // The proxy's server closes the connection, as the client asked.
         let fields: Vec<&String> = got
@@ -314,13 +324,20 @@ fn requests_reach_the_origin_as_they_came() -> eyre::Result<()> {
         }
     })?;
     let address = proxy(&origin)?;
-    let request = |method: &str| {
-        format!(
-            "{method} /style.css HTTP/1.1\r\nRange: bytes=0-4\r\nIf-Range: \"css\"\r\n\
-             If-None-Match: \"old\"\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    let conditional = |method: &str| {
+        request(
+            &format!("{method} /style.css HTTP/1.1"),
+            &[
+                "Range: bytes=0-4",
+                r#"If-Range: "css""#,
+                r#"If-None-Match: "old""#,
+                "Accept-Encoding: gzip",
+                "Connection: close",
+            ],
+            "",
         )
     };
-    let got = exchange(&address, &request("GET"))?;
+    let got = exchange(&address, &conditional("GET"))?;
     expect_that!(got.status, eq("HTTP/1.1 206 Partial Content"));
     expect_that!(got.field("content-range"), some(eq("bytes 0-4/17")));
     expect_that!(got.body, eq(b"a { c"));
@@ -335,7 +352,7 @@ fn requests_reach_the_origin_as_they_came() -> eyre::Result<()> {
     }
     expect_that!(seen, not(contains_substring("accept-encoding")));
 
-    exchange(&address, &request("HEAD"))?;
+    exchange(&address, &conditional("HEAD"))?;
     expect_that!(origin.last(), starts_with("head /style.css "));
     Ok(())
 }
@@ -352,23 +369,27 @@ fn bodyless_responses_keep_the_origins_metadata() -> eyre::Result<()> {
                 "",
             )
         } else {
-            response("304 Not Modified", &["ETag: \"css\""], "")
+            response("304 Not Modified", &[r#"ETag: "css""#], "")
         }
     })?;
     let address = proxy(&origin)?;
 
     let not_modified = exchange(
         &address,
-        "GET /style.css HTTP/1.1\r\nIf-None-Match: \"css\"\r\nConnection: close\r\n\r\n",
+        &request(
+            "GET /style.css HTTP/1.1",
+            &[r#"If-None-Match: "css""#, "Connection: close"],
+            "",
+        ),
     )?;
     expect_that!(not_modified.status, eq("HTTP/1.1 304 Not Modified"));
-    expect_that!(not_modified.field("etag"), some(eq("\"css\"")));
+    expect_that!(not_modified.field("etag"), some(eq(r#""css""#)));
     expect_that!(not_modified.field("content-length"), none());
     expect_that!(not_modified.body, is_empty());
 
     let head = exchange(
         &address,
-        "HEAD /style.css HTTP/1.1\r\nConnection: close\r\n\r\n",
+        &request("HEAD /style.css HTTP/1.1", &["Connection: close"], ""),
     )?;
     expect_that!(head.status, eq("HTTP/1.1 200 OK"));
     expect_that!(head.field("content-length"), some(eq("17")));
@@ -386,14 +407,17 @@ fn a_pages_head_has_no_length_or_validators() -> eyre::Result<()> {
             &[
                 "Content-Type: text/html",
                 "Content-Length: 59",
-                "ETag: \"page\"",
+                r#"ETag: "page""#,
                 "Last-Modified: Sun, 29 Nov 2026 11:00:00 GMT",
             ],
             "",
         )
     })?;
     let address = proxy(&origin)?;
-    let got = exchange(&address, "HEAD / HTTP/1.1\r\nConnection: close\r\n\r\n")?;
+    let got = exchange(
+        &address,
+        &request("HEAD / HTTP/1.1", &["Connection: close"], ""),
+    )?;
 
     expect_that!(origin.last(), starts_with("head / "));
     expect_that!(got.status, eq("HTTP/1.1 200 OK"));
@@ -417,11 +441,17 @@ fn a_page_that_breaks_off_is_a_bad_gateway() -> eyre::Result<()> {
                     &format!("Content-Type: {media}"),
                     "Transfer-Encoding: chunked",
                 ],
-                "5\r\na",
+                // A chunk of five bytes that breaks off after one.
+                indoc! {"
+                    5\r
+                    a"},
             )
         })?;
         let address = proxy(&origin)?;
-        let got = exchange(&address, "GET / HTTP/1.1\r\nConnection: close\r\n\r\n")?;
+        let got = exchange(
+            &address,
+            &request("GET / HTTP/1.1", &["Connection: close"], ""),
+        )?;
         if media == "text/html" {
             expect_that!(got.status, eq("HTTP/1.1 502 Bad Gateway"), "{media}");
             expect_that!(got.body, is_empty(), "{media}");
@@ -454,7 +484,11 @@ fn connection_named_fields_stay_on_their_hop() -> eyre::Result<()> {
     let address = proxy(&origin)?;
     let got = exchange(
         &address,
-        "GET /style.css HTTP/1.1\r\nConnection: close, x-hop\r\nX-Hop: 1\r\nX-End: 1\r\n\r\n",
+        &request(
+            "GET /style.css HTTP/1.1",
+            &["Connection: close, x-hop", "X-Hop: 1", "X-End: 1"],
+            "",
+        ),
     )?;
 
     let seen = origin.last();
@@ -473,7 +507,11 @@ fn other_methods_reach_the_origin_with_their_body() -> eyre::Result<()> {
     let address = proxy(&origin)?;
     let got = exchange(
         &address,
-        "POST /items HTTP/1.1\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
+        &request(
+            "POST /items HTTP/1.1",
+            &["Content-Length: 5", "Connection: close"],
+            "hello",
+        ),
     )?;
     expect_that!(got.status, eq("HTTP/1.1 201 Created"));
     expect_that!(got.body, eq(b"made"));
@@ -483,19 +521,28 @@ fn other_methods_reach_the_origin_with_their_body() -> eyre::Result<()> {
 
     // A body of unknown length stays chunked, even on a `GET`, which hyper otherwise sends
     // without one.
+    // One byte, so it stays one chunk however the proxy reads it.
+    let chunks = indoc! {"
+        1\r
+        x\r
+        0\r
+        \r
+    "};
     exchange(
         &address,
-        "GET /items HTTP/1.1\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n\
-         1\r\nx\r\n0\r\n\r\n",
+        &request(
+            "GET /items HTTP/1.1",
+            &["Transfer-Encoding: chunked", "Connection: close"],
+            chunks,
+        ),
     )?;
-    // One byte, so it stays one chunk however the proxy reads it.
     let seen = origin.last();
     expect_that!(seen, starts_with("get /items "));
     expect_that!(
         seen,
         contains_substring("\r\ntransfer-encoding: chunked\r\n")
     );
-    expect_that!(seen, ends_with("1\r\nx\r\n0\r\n\r\n"));
+    expect_that!(seen, ends_with(chunks));
     Ok(())
 }
 
