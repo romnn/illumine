@@ -1422,7 +1422,7 @@ dependencies = [
 [[package]]
 name = "tree-house"
 version = "0.4.0"
-source = "git+https://github.com/romnn/tree-house?branch=feat%2Fbudget-stop-policy#a7efcf7b4ab53736c3dc100ac1d6d8a306c73033"
+source = "git+https://github.com/romnn/tree-house?branch=feat%2Fbudget-stop-policy#505fdee2b6d17480d368971a4c448c2335b09d71"
 dependencies = [
  "arc-swap",
  "hashbrown 0.15.5",
@@ -1437,7 +1437,7 @@ dependencies = [
 [[package]]
 name = "tree-house-bindings"
 version = "0.3.2"
-source = "git+https://github.com/romnn/tree-house?branch=feat%2Fbudget-stop-policy#a7efcf7b4ab53736c3dc100ac1d6d8a306c73033"
+source = "git+https://github.com/romnn/tree-house?branch=feat%2Fbudget-stop-policy#505fdee2b6d17480d368971a4c448c2335b09d71"
 dependencies = [
  "libloading",
  "regex-cursor",

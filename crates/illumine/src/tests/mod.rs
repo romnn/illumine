@@ -1591,8 +1591,9 @@ fn a_tiny_budget_reports_the_stop_and_keeps_what_it_finished() {
 fn cancellation_stays_prompt() {
     let unit = "pub fn apply(x: u32) -> u32 { x.checked_mul(100).unwrap_or(0) }\n";
     let text = unit.repeat(5_000);
-    // A whole run, which also loads the languages: loading them once per process takes far
-    // longer than stopping, and no cancel can cut it short.
+    // Loading the languages once per process takes far longer than stopping, and no cancel can
+    // cut it short, so a first run loads them before the whole run is timed.
+    assert!(!highlight(&tree("rust"), unit, far()).out_of_time);
     let started = Instant::now();
     assert!(!highlight(&tree("rust"), &text, far()).out_of_time);
     let whole = started.elapsed();
