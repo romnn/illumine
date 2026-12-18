@@ -28,6 +28,7 @@ tree-sitter-json = "0.24"
 tree-sitter-md = "0.5.4"
 tree-sitter-python = "0.25"
 tree-sitter-rust = "0.24.2"
+tree-sitter-tmux = "0.1.5"
 tree-sitter-toml-ng = "0.7"
 tree-sitter-typescript = "0.23.2"
 # tree-house links the tree-sitter crate's runtime and compiles no C of its own; its default

@@ -46,7 +46,7 @@ import tomlkit
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "crates/illumine/languages.toml"
 # The linked grammar crates, by the Helix grammar they should match: the crate, and the
-# grammar's directory in it.
+# grammar's directory in it. tree-sitter-tmux has no Helix grammar to match.
 LINKED = {
     "rust": ("tree-sitter-rust", ""),
     "python": ("tree-sitter-python", ""),

@@ -28,7 +28,8 @@
 //!
 //! The build script compiles the tree-house tier's grammars beyond the linked grammar crates,
 //! fetched with `git` at the revisions Helix pins, and embeds Helix's queries (MPL-2.0) at the
-//! manifest's commit, unmodified, apart from Jinja's and hellnah's, which are illumine's own.
+//! manifest's commit, unmodified, apart from Jinja's, hellnah's and tmux's, which are illumine's
+//! own.
 //! It looks for them in this order:
 //!
 //! 1. `$ILLUMINE_GRAMMARS_DIR/<name>`, prepared sources, such as those
@@ -138,7 +139,9 @@ impl Resolved {
 ///
 /// 1. chezmoi's shared templates, Go templates under `.chezmoitemplates` whatever their names,
 ///    then a template row's extension as the file's last, such as `.j2`;
-/// 2. the registry's exact file names, globs, then extensions (`.h` is C);
+/// 2. the registry's exact file names, globs, then extensions (`.h` is C), on the path and then
+///    on chezmoi's target name for a source whose content is its target's, so `dot_tmux.conf` is
+///    tmux's `.tmux.conf` rather than what bat makes of a `.conf`;
 /// 3. bat's syntaxes by file name and extension;
 /// 4. chezmoi's target name, for a chezmoi source such as `dot_zshrc`;
 /// 5. the registry's interpreters, from a `#!` first line, `/usr/bin/env -S` and versions such as
@@ -292,6 +295,16 @@ fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
             }
         }
         None => {}
+    }
+    // By the registry's detection of chezmoi's target name, for a source whose content is its
+    // target's
+    if let Some(chezmoi::Source {
+        kind: chezmoi::Kind::Target,
+        target,
+    }) = chezmoi::source(path)
+        && let Some(resolved) = languages.data_by_path(&target).and_then(of_row)
+    {
+        return resolved;
     }
     if let Some(found) = bat::by_path(path) {
         return of_bat(found);

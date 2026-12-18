@@ -46,6 +46,11 @@ const LINKED: &[Linked] = &[
         text: include_str!("../licenses/tree-sitter-rust.txt"),
     },
     Linked {
+        name: "tree-sitter-tmux",
+        git: "https://github.com/Freed-Wu/tree-sitter-tmux",
+        text: include_str!("../licenses/tree-sitter-tmux.txt"),
+    },
+    Linked {
         name: "tree-sitter-toml-ng",
         git: "https://github.com/tree-sitter-grammars/tree-sitter-toml",
         text: include_str!("../licenses/tree-sitter-toml-ng.txt"),
@@ -83,8 +88,9 @@ pub fn notices() -> String {
         names.
 
         illumine links the tree-sitter runtime of romnn's fork of tree-sitter and these grammar
-        crates, at the versions the build's Cargo.lock names. Their licenses follow, each under
-        the crate's repository.
+        crates, at the versions the build's Cargo.lock names. illumine highlights tmux with
+        queries of its own, derived from tree-sitter-tmux's and under its license. Their licenses
+        follow, each under the crate's repository.
     "});
     for linked in LINKED {
         text.push_str(&formatdoc! {"

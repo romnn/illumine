@@ -110,6 +110,7 @@ fn linked_grammar(key: &str) -> Option<LanguageFn> {
         "toml" => tree_sitter_toml_ng::LANGUAGE,
         "markdown" => tree_sitter_md::LANGUAGE,
         "markdown.inline" => tree_sitter_md::INLINE_LANGUAGE,
+        "tmux" => tree_sitter_tmux::LANGUAGE,
         _ => return None,
     })
 }
