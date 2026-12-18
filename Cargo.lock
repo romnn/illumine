@@ -571,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "illumine"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "cc",
  "color-eyre",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "illumine-cli"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "clap",
  "color-eyre",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "illumine-grammar-sources"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "indoc",
  "regex",
@@ -641,7 +641,7 @@ dependencies = [
 
 [[package]]
 name = "illumine-html"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "anstyle-parse",
  "color-eyre",
