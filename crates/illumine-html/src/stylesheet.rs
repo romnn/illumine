@@ -1,8 +1,10 @@
 //! The stylesheet that colors highlighted code in a light and a dark palette, and shell
 //! sessions' output in a light and a dark terminal theme.
 
+use std::fmt::Write as _;
+
 use illumine::{Color, Palette, TerminalTheme, Tone};
-use indoc::formatdoc;
+use indoc::{formatdoc, writedoc};
 
 use crate::{ATTRIBUTE_PREFIX, CLASS_PREFIX};
 
@@ -46,16 +48,16 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
     let licenses: Vec<&str> = licenses.into_iter().map(str::trim_end).collect();
     let licenses = licenses.join("\n\n");
     // A notice copied from a source file may hold `*/`, which would end the comment early.
-    let notice = formatdoc! {"
+    let notice = formatdoc! {r#"
         Code colors of {light_title} and {dark_title}, from illumine's palettes, and terminal
            colors of {terminal_light_title} and {terminal_dark_title}, from Ghostty's themes; written by
-           `illumine css {light_name} {dark_name} --terminal light=\"{terminal_light}\" --terminal dark=\"{terminal_dark}\"`.
+           `illumine css {light_name} {dark_name} --terminal light="{terminal_light}" --terminal dark="{terminal_dark}"`.
            {light_title}: {light_source} ({light_license}).
            {dark_title}: {dark_source} ({dark_license}).
            {terminal_light_title} and {terminal_dark_title}: {terminal_source} ({terminal_license}).
 
         {licenses}
-    ",
+    "#,
         light_title = light.title,
         dark_title = dark.title,
         light_name = light.name,
@@ -109,12 +111,12 @@ pub fn stylesheet(code: Pair<&Palette>, terminal: Pair<&TerminalTheme>) -> Strin
         ))
     }));
     let prefix = format!("{CLASS_PREFIX}{ATTRIBUTE_PREFIX}");
-    css.push_str(&formatdoc! {"
+    let _ = writedoc! {css, "
         .{prefix}bold {{ font-weight: bold; }}
         .{prefix}dim {{ opacity: 0.7; }}
         .{prefix}italic {{ font-style: italic; }}
         .{prefix}underline {{ text-decoration: underline; }}
-    "});
+    "};
     css
 }
 
@@ -177,7 +179,9 @@ mod tests {
         );
         expect_that!(
             css,
-            contains_substring("  --ansi-15: light-dark(#d1d1d1, #ffffff);\n}")
+            contains_substring(indoc::indoc! {"
+                  --ansi-15: light-dark(#d1d1d1, #ffffff);
+                }"})
         );
         expect_that!(css.matches("  --ansi-").count(), eq(16));
         expect_that!(

@@ -106,7 +106,7 @@ fn garbage_gives_plain_text_and_no_panic() {
         "nonsense",
         "\0",
         "(.*",
-        "\\",
+        r"\",
         "💥",
         long_name.as_str(),
     ] {
@@ -122,7 +122,7 @@ fn garbage_gives_plain_text_and_no_panic() {
         "",
         "\n\n",
         "\0\u{1b}[31m\u{7f}",
-        "fn (( {{ \"unterminated",
+        r#"fn (( {{ "unterminated"#,
         long_line.as_str(),
     ];
     let syntaxes = [
@@ -290,8 +290,8 @@ fn rust_tokens() {
             ("u32", Tone::Type),
             ("String", Tone::Type),
             ("let ⟨s⟩", Tone::Plain),
-            ("\"a", Tone::String),
-            ("\\n", Tone::Escape),
+            (r#""a"#, Tone::String),
+            (r"\n", Tone::Escape),
             ("'c'", Tone::String),
             ("println!", Tone::Function),
             ("self", Tone::Special),
@@ -325,7 +325,7 @@ fn python_tokens() {
             ("scale", Tone::Function),
             ("scale(⟨value⟩", Tone::Parameter),
             ("by=⟨2⟩", Tone::Constant),
-            ("\"\"\"Doc.\"\"\"", Tone::String),
+            (r#""""Doc.""""#, Tone::String),
             ("return ⟨value⟩", Tone::Parameter),
             ("value * ⟨by⟩", Tone::Parameter),
             ("# times", Tone::Comment),
@@ -420,7 +420,7 @@ fn go_tokens() {
         &tree("go"),
         &[
             ("package", Tone::Keyword),
-            ("\"fmt\"", Tone::String),
+            (r#""fmt""#, Tone::String),
             ("func", Tone::Keyword),
             ("show", Tone::Function),
             ("show(⟨count⟩", Tone::Parameter),
@@ -441,8 +441,8 @@ fn json_tokens() {
         text,
         &tree("json"),
         &[
-            ("\"name\"", Tone::Property),
-            (": ⟨\"a\"⟩", Tone::String),
+            (r#""name""#, Tone::Property),
+            (r#": ⟨"a"⟩"#, Tone::String),
             ("1", Tone::Constant),
             ("true", Tone::Constant),
             ("null", Tone::Constant),
@@ -505,7 +505,7 @@ fn toml_tokens() {
         &[
             ("[⟨package⟩", Tone::Type),
             ("name", Tone::Property),
-            ("\"a\"", Tone::String),
+            (r#""a""#, Tone::String),
             ("# the name", Tone::Comment),
             ("version = ⟨1⟩", Tone::Constant),
         ],
@@ -676,7 +676,7 @@ fn bash_tokens() {
             ("if", Tone::Keyword),
             ("-z", Tone::Operator),
             ("echo", Tone::Function),
-            ("\"hi ", Tone::String),
+            (r#""hi "#, Tone::String),
             ("hi ⟨${⟩", Tone::Punctuation),
             ("${⟨name⟩", Tone::Plain),
             ("greet", Tone::Function),
@@ -749,7 +749,7 @@ fn yaml_tokens() {
             ("key", Tone::Property),
             ("key: ⟨value⟩", Tone::String),
             ("- ⟨1⟩", Tone::Constant),
-            ("\"s\"", Tone::String),
+            (r#""s""#, Tone::String),
             (
                 indoc! {"
                     run: |
@@ -875,7 +875,7 @@ fn html_tokens() {
         &[
             ("<⟨p⟩", Tone::Tag),
             ("class", Tone::Attribute),
-            ("\"x\"", Tone::String),
+            (r#""x""#, Tone::String),
             (">⟨Hi⟩", Tone::Plain),
             ("<script>⟨let⟩", Tone::Keyword),
             ("color", Tone::Property),
@@ -926,7 +926,7 @@ fn dockerfile_tokens() {
             ("RUN", Tone::Keyword),
             ("RUN ⟨apk⟩", Tone::Function),
             ("&&", Tone::Operator),
-            ("\"x\"", Tone::String),
+            (r#""x""#, Tone::String),
         ],
     );
 }
@@ -1013,7 +1013,7 @@ fn lua_tokens() {
             ("return ⟨x⟩", Tone::Parameter),
             ("1 ⟨end⟩", Tone::Keyword),
             ("-- c", Tone::Comment),
-            ("\"s\"", Tone::String),
+            (r#""s""#, Tone::String),
         ],
     );
 }
@@ -1155,7 +1155,7 @@ fn kotlin_tokens() {
             ("main", Tone::Function),
             ("val", Tone::Keyword),
             ("val ⟨s⟩", Tone::Plain),
-            ("\"x\"", Tone::String),
+            (r#""x""#, Tone::String),
             ("// c", Tone::Comment),
         ],
     );
@@ -1295,14 +1295,14 @@ fn multibyte_text_and_crlf_keep_their_offsets() {
     assert_eq!(
         line_of(&syntax, 1),
         &[(0.."// é ünï".len(), Tone::Comment)],
-        "the comment ends before its \\r"
+        r"the comment ends before its \r"
     );
     let string = "let s = ".len();
     assert_eq!(
         line_of(&syntax, 2)
             .iter()
             .find(|(range, _)| range.start == string),
-        Some(&(string..string + "\"ß\"".len(), Tone::String))
+        Some(&(string..string + r#""ß""#.len(), Tone::String))
     );
 }
 
@@ -1323,8 +1323,8 @@ fn a_bat_fence_is_highlighted_by_bat() {
             ("```", Tone::Punctuation),
             ("fun", Tone::Keyword),
             ("fun ⟨main⟩", Tone::Function),
-            ("main⟨()⟩", Tone::Plain),
-            ("\"x\"", Tone::String),
+            ("val ⟨s⟩", Tone::Plain),
+            (r#""x""#, Tone::String),
         ],
     );
 }
@@ -1347,7 +1347,7 @@ fn independent_fences_do_not_leak_into_each_other() {
         text,
         &tree("markdown"),
         &[
-            ("\"open", Tone::String),
+            (r#""open"#, Tone::String),
             (
                 indoc! {"
                     open
@@ -1430,7 +1430,7 @@ fn a_demoted_language_stays_highlighted_in_files_and_fences() {
         let fenced = indoc! {"
             ```ruby
             ⟨def⟩"};
-        for (marked, tone) in [(fenced, Tone::Keyword), ("\"hi\"", Tone::String)] {
+        for (marked, tone) in [(fenced, Tone::Keyword), (r#""hi""#, Tone::String)] {
             assert_eq!(
                 tones_of(&highlighted, fence, marked),
                 vec![tone],

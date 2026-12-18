@@ -157,7 +157,7 @@ mod tests {
     #[gtest]
     fn colors_keep_their_order() -> eyre::Result<()> {
         let theme = TerminalTheme::named("GitHub Dark High Contrast")
-            .ok_or_eyre("GitHub Dark High Contrast is built in")?;
+            .ok_or_eyre("the GitHub Dark High Contrast theme is built in")?;
         expect_that!(
             theme.palette.map(|color| color.to_string()),
             elements_are![
@@ -199,7 +199,7 @@ mod tests {
     #[gtest]
     fn default_derives_from_ghostty_themes() -> eyre::Result<()> {
         let mut light = TerminalTheme::named("Ayu Light")
-            .ok_or_eyre("Ayu Light is built in")?
+            .ok_or_eyre("the Ayu Light theme is built in")?
             .palette;
         light[1] = rgb(0xd1, 0x2f, 0x1b);
         light[9] = rgb(0xd1, 0x2f, 0x1b);
@@ -207,7 +207,7 @@ mod tests {
         light[11] = rgb(0xe9, 0x98, 0x16);
         expect_that!(TerminalTheme::default_light().palette, eq(light));
         let dark = TerminalTheme::named("GitHub Dark High Contrast")
-            .ok_or_eyre("GitHub Dark High Contrast is built in")?;
+            .ok_or_eyre("the GitHub Dark High Contrast theme is built in")?;
         expect_that!(TerminalTheme::default_dark().palette, eq(dark.palette));
         Ok(())
     }

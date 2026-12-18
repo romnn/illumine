@@ -358,7 +358,7 @@ mod tests {
     use std::time::Duration;
 
     use googletest::prelude::*;
-    use indoc::indoc;
+    use indoc::{formatdoc, indoc};
 
     use super::*;
 
@@ -415,7 +415,13 @@ mod tests {
         );
 
         // A `\\` at the end is an escaped backslash, which ends the command.
-        let html = shell_session("$ echo a\\\\\nb\n", far());
+        let html = shell_session(
+            indoc! {r"
+                $ echo a\\
+                b
+            "},
+            far(),
+        );
         expect_that!(html, ends_with("\nb\n"));
     }
 
@@ -423,7 +429,14 @@ mod tests {
     /// line break stays a CRLF.
     #[gtest]
     fn continues_a_command_across_an_escape_before_its_line_break() {
-        let html = shell_session("$ ls \\\r\x1b[0m\n  -l\r\nout\r\n", far());
+        let html = shell_session(
+            indoc! {"
+                $ ls \\\r\x1b[0m
+                  -l\r
+                out\r
+            "},
+            far(),
+        );
 
         let expected = indoc! {r#"
             <span class="hl-punctuation">$</span> <span class="hl-function">ls</span> \
@@ -519,7 +532,12 @@ mod tests {
         };
         for start in ["\x1b", "\x1b[", "\x1b[1;", "\x1b]", "\x1bP", "\x1b[38;5;"] {
             for byte in 0..=0x7f_u8 {
-                let source = format!("a{start}{}b\x1b[31mc\n$ x{start}\n", char::from(byte));
+                let source = formatdoc! {"
+                    a{start}{}b\x1b[31mc
+                    $ x{start}
+                ",
+                    char::from(byte),
+                };
                 let html = shell_session(&source, far());
                 expect_that!(
                     leaves_control(&html),
@@ -531,7 +549,10 @@ mod tests {
         // DEL and the C1 controls, such as the 8-bit CSI and OSC, which a terminal does not
         // draw either
         for letter in '\u{7f}'..='\u{9f}' {
-            let source = format!("a{letter}31mb\n$ echo {letter}1m\n");
+            let source = formatdoc! {"
+                a{letter}31mb
+                $ echo {letter}1m
+            "};
             let html = shell_session(&source, far());
             expect_that!(
                 leaves_control(&html),

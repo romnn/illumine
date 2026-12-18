@@ -39,8 +39,9 @@ regex = "1"
 # bat's syntaxes on the pure-Rust fancy-regex engine: two-face's default is Oniguruma, a C library
 # cross-builds would have to compile.
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
-two-face = { version = "0.5.2", default-features = false, features = ["syntect-fancy"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 serde = { version = "1.0", features = ["derive"] }
+strum = { version = "0.28", features = ["derive"] }
 thiserror = "2.0.12"
 toml = "1"
 # The highlighting thread's CPU clock, which a deadline counts: rustix's `clock_gettime` on Unix

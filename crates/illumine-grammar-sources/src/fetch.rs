@@ -72,10 +72,8 @@ fn slot(cache: &Path, pinned: Pinned<'_>) -> Slot {
 ///
 /// Returns [`Error::NotWritable`] when the cache cannot be written.
 pub(crate) fn fetch(cache: &Path, pinned: Pinned<'_>) -> Result<Entry, Error> {
-    let lock = lock(cache, pinned)?;
-    let entry = produce(cache, pinned);
-    drop(lock);
-    entry
+    let _lock = lock(cache, pinned)?;
+    produce(cache, pinned)
 }
 
 /// Takes `pinned`'s advisory lock in `cache`, which the system releases when the returned file

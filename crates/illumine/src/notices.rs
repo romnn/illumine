@@ -1,6 +1,8 @@
 //! The third-party notices of everything illumine embeds, which binaries that contain it ship.
 
-use indoc::formatdoc;
+use std::fmt::Write as _;
+
+use indoc::{formatdoc, writedoc};
 
 use crate::table::{HELIX, LICENSES, License, QUERIES_LICENSE};
 use crate::{Palette, TerminalTheme};
@@ -80,7 +82,7 @@ pub fn notices() -> String {
         {HELIX}, which is their source. Their license follows.
     "};
     text.push_str(&acknowledgement(&QUERIES_LICENSE));
-    text.push_str(&formatdoc! {"
+    let _ = writedoc! {text, "
 
         illumine parses and highlights with tree-house, romnn's fork of Helix's tree-house
         (https://github.com/romnn/tree-house), unmodified, under the same Mozilla Public License,
@@ -91,9 +93,9 @@ pub fn notices() -> String {
         crates, at the versions the build's Cargo.lock names. illumine highlights tmux with
         queries of its own, derived from tree-sitter-tmux's and under its license. Their licenses
         follow, each under the crate's repository.
-    "});
+    "};
     for linked in LINKED {
-        text.push_str(&formatdoc! {"
+        let _ = writedoc! {text, "
 
             {name}: {git} (MIT)
 
@@ -102,27 +104,27 @@ pub fn notices() -> String {
             name = linked.name,
             git = linked.git,
             body = linked.text.trim_end(),
-        });
+        };
     }
-    text.push_str(&formatdoc! {"
+    let _ = writedoc! {text, "
 
         illumine compiles these grammars from the revisions Helix pins, apart from jinja's, which
         is illumine's fork of cathaysia/tree-sitter-jinja without Jinja's optional line syntax,
         under upstream's license. illumine highlights Jinja with queries of its own, derived from
         the jinja grammar's and under its license, the Apache License, Version 2.0. Their
         licenses follow, each under the grammar's repository and revision.
-    "});
+    "};
     for license in LICENSES {
         text.push_str(&acknowledgement(license));
     }
-    text.push_str(&formatdoc! {"
+    let _ = writedoc! {text, "
 
         Every other text is highlighted with the syntax definitions the bat project curates
         (https://github.com/sharkdp/bat), as two-face bundles them. Their licenses follow, each
         under the path of its syntax in bat's repository.
-    "});
+    "};
     for license in two_face::acknowledgement::listing().for_syntaxes() {
-        text.push_str(&formatdoc! {"
+        let _ = writedoc! {text, "
 
             {path}
 
@@ -130,13 +132,13 @@ pub fn notices() -> String {
         ",
             path = license.rel_path.display(),
             body = license.text.trim_end(),
-        });
+        };
     }
-    text.push_str(&formatdoc! {"
+    let _ = writedoc! {text, "
 
         The palettes in themes/, which color highlighted code, take their colors from these
         themes, each group under the license whose text follows it:
-    "});
+    "};
     let mut licenses: Vec<&str> = Vec::new();
     for palette in Palette::all() {
         if !licenses.contains(&palette.license_text) {
@@ -149,22 +151,22 @@ pub fn notices() -> String {
             .iter()
             .filter(|palette| palette.license_text == license)
         {
-            text.push_str(&formatdoc! {"
+            let _ = writedoc! {text, "
                 {title}: {source} ({license})
             ",
                 title = palette.title,
                 source = palette.source,
                 license = palette.license,
-            });
+            };
         }
-        text.push_str(&formatdoc! {"
+        let _ = writedoc! {text, "
 
             {body}
         ",
             body = license.trim_end(),
-        });
+        };
     }
-    text.push_str(&formatdoc! {"
+    let _ = writedoc! {text, "
 
         The terminal themes in terminal-themes.txt, which color what a terminal shows, are
         {source} (https://github.com/mbadolato/iTerm2-Color-Schemes), as Ghostty ships them
@@ -175,7 +177,7 @@ pub fn notices() -> String {
         source = TerminalTheme::SOURCE,
         license = TerminalTheme::LICENSE,
         body = TerminalTheme::LICENSE_TEXT.trim_end(),
-    });
+    };
     text
 }
 
