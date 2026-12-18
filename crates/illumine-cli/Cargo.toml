@@ -36,7 +36,6 @@ mimalloc.workspace = true
 [dev-dependencies]
 googletest.workspace = true
 indoc.workspace = true
-parking_lot.workspace = true
 
 [lints]
 workspace = true

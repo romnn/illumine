@@ -3,13 +3,12 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use color_eyre::eyre;
 use googletest::prelude::*;
 use indoc::indoc;
-use parking_lot::Mutex;
 
 use super::*;
 
@@ -22,7 +21,7 @@ const DATE_AND_SERVER: [&str; 2] = ["Date: Sun, 29 Nov 2026 12:00:00 GMT", "Serv
 /// An origin on a free loopback port and the requests it got, their heads in lowercase.
 struct Origin {
     address: String,
-    seen: Arc<Mutex<Vec<String>>>,
+    seen: mpsc::Receiver<String>,
 }
 
 impl Origin {
@@ -34,45 +33,49 @@ impl Origin {
     fn new(reply: impl Fn(&str) -> Vec<u8> + Send + 'static) -> eyre::Result<Self> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = format!("http://{}", listener.local_addr()?);
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        std::thread::spawn({
-            let seen = Arc::clone(&seen);
-            move || {
-                for stream in listener.incoming() {
-                    let Ok(mut stream) = stream else { continue };
-                    let head = read_head(&mut stream);
-                    let response = reply(&head);
-                    let head = head.to_ascii_lowercase();
-                    let length = head
-                        .split("\r\n")
-                        .find_map(|field| field.strip_prefix("content-length: "))
-                        .and_then(|length| length.trim().parse().ok())
-                        .unwrap_or(0);
-                    let mut body = vec![0; length];
-                    if let Err(err) = stream.read_exact(&mut body) {
-                        eprintln!("the origin failed to read a body: {err}");
+        let (captured, seen) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let head = read_head(&mut stream);
+                let response = reply(&head);
+                let head = head.to_ascii_lowercase();
+                let length = head
+                    .split("\r\n")
+                    .find_map(|field| field.strip_prefix("content-length: "))
+                    .and_then(|length| length.trim().parse().ok())
+                    .unwrap_or(0);
+                let mut body = vec![0; length];
+                if let Err(err) = stream.read_exact(&mut body) {
+                    eprintln!("the origin failed to read a body: {err}");
+                }
+                if head.contains("\r\ntransfer-encoding: chunked\r\n") {
+                    let mut byte = [0; 1];
+                    while !body.ends_with(b"0\r\n\r\n")
+                        && stream.read(&mut byte).is_ok_and(|read| read == 1)
+                    {
+                        body.extend_from_slice(&byte);
                     }
-                    if head.contains("\r\ntransfer-encoding: chunked\r\n") {
-                        let mut byte = [0; 1];
-                        while !body.ends_with(b"0\r\n\r\n")
-                            && stream.read(&mut byte).is_ok_and(|read| read == 1)
-                        {
-                            body.extend_from_slice(&byte);
-                        }
-                    }
-                    seen.lock().push(head + &String::from_utf8_lossy(&body));
-                    if let Err(err) = stream.write_all(&response) {
-                        eprintln!("the origin failed to answer: {err}");
-                    }
+                }
+                // Queued before the answer, so a client that has its response finds it.
+                if captured
+                    .send(head + &String::from_utf8_lossy(&body))
+                    .is_err()
+                {
+                    // The test that reads the captures is over.
+                    return;
+                }
+                if let Err(err) = stream.write_all(&response) {
+                    eprintln!("the origin failed to answer: {err}");
                 }
             }
         });
         Ok(Self { address, seen })
     }
 
-    /// The last request the origin got.
+    /// The last request the origin got since the previous call.
     fn last(&self) -> String {
-        self.seen.lock().last().cloned().unwrap_or_default()
+        self.seen.try_iter().last().unwrap_or_default()
     }
 }
 

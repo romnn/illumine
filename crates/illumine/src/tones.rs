@@ -1,8 +1,10 @@
 //! Highlight classes, and how both engines' names for code map onto them: Helix's capture names
 //! for the tree-house tier and the scopes of bat's syntaxes for the bat tier.
 
+use strum::VariantArray;
+
 /// A highlight class; the palette gives each a color.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, strum::EnumCount)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, VariantArray)]
 pub enum Tone {
     /// Plain code, such as variables: the default text color.
     Plain,
@@ -57,35 +59,8 @@ pub enum Tone {
 impl Tone {
     /// Every tone, in declaration order, which is also the order of the highlight ids tree-house
     /// carries.
-    // An array by value, which callers size their own arrays with. The derived count makes a
-    // missing tone a compile error, and `indices_round_trip` checks the order.
-    // ast-grep-ignore: no-hand-listed-enum-variants
-    pub const ALL: [Self; <Self as strum::EnumCount>::COUNT] = [
-        Self::Plain,
-        Self::Keyword,
-        Self::Function,
-        Self::Type,
-        Self::String,
-        Self::Constant,
-        Self::Comment,
-        Self::Parameter,
-        Self::Attribute,
-        Self::Operator,
-        Self::Punctuation,
-        Self::Property,
-        Self::Special,
-        Self::Tag,
-        Self::Escape,
-        Self::Heading,
-        Self::Emphasis,
-        Self::Strong,
-        Self::Link,
-        Self::Raw,
-        Self::List,
-        Self::Quote,
-        Self::Inserted,
-        Self::Deleted,
-    ];
+    pub const ALL: [Self; <Self as VariantArray>::VARIANTS.len()] =
+        *<Self as VariantArray>::VARIANTS.first_chunk().unwrap();
 
     /// The tone's stable name, such as `keyword`, which palettes key its color by and which
     /// names it in class names.
