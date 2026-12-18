@@ -591,6 +591,9 @@ fn tmux_configuration_highlights_its_commands_and_runs_bash() {
         bind | split-window -h
         bind r run-shell 'tmux source-file ~/.tmux.conf && echo reloaded'
         if-shell -F '#{pane_in_mode}' { send-keys q }
+        if-shell -t %0 -F '#{pane_dead}' { kill-pane }
+        if-shell -F -t %1 '#{pane_at_top}' { resize-pane -U 2 }
+        if-shell -b -t %2 'grep -q x y' { clear-history }
         # A comment that says if, then and done stays a comment.
         set -g history-limit 50000
     "};
@@ -626,6 +629,9 @@ fn tmux_configuration_highlights_its_commands_and_runs_bash() {
             ("if-shell ⟨-F⟩", Tone::Special),
             ("'#{pane_in_mode}'", Tone::String),
             ("⟨send-keys⟩", Tone::Keyword),
+            ("'#{pane_dead}'", Tone::String),
+            ("'#{pane_at_top}'", Tone::String),
+            ("'⟨grep⟩ -q", Tone::Function),
             (
                 "# A comment that says if, then and done stays a comment.",
                 Tone::Comment,
