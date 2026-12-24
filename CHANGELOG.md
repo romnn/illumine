@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Highlight text with CRLF line ends, as Windows checkouts have, exactly as the same text with LF.** Dockerfiles went plain after a line continued with `\`, PowerShell after a here-string, and Lua mixed up strings and code after a continued string.
+- **Read `\` in a path as a folder separator, as `/` is**, so `resolve` and `is_template` know a native Windows path such as `chart\templates\web.yaml` or `.vscode\settings.json`.
+
 ## v0.4.1
 
 - **Highlight tmux configuration with the tree-sitter-tmux crate, which illumine now links, instead of Bash.** `.tmux.conf`, `tmux.conf` and `.conf` files in a `tmux` folder, such as `~/.config/tmux/tmux.conf`, are tmux's, and so is chezmoi's `dot_tmux.conf`: a chezmoi source whose content is its target's takes the row its target's name has ahead of what bat makes of its own name. The shell commands tmux runs are Bash, and its formats, the condition of `if-shell -F` included, are strings, since illumine has no grammar for tmux's format language.

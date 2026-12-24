@@ -1281,6 +1281,76 @@ fn identical_content_highlights_by_its_name() {
     assert_eq!(tone_at(&as_markdown, 1, 0), Tone::Plain);
 }
 
+/// A Windows path resolves as the same path with `/` does, in every rule that names a folder.
+#[test]
+fn backslashes_separate_folders_as_slashes_do() {
+    for path in [
+        "chart/templates/web.yaml",
+        ".vscode/settings.json",
+        "home/.chezmoitemplates/models.yaml",
+        "home/dot_vscode/settings.json.tmpl",
+    ] {
+        let native = path.replace('/', r"\");
+        assert_eq!(resolve(&native, ""), resolve(path, ""), "{path}");
+        assert_eq!(is_template(&native), is_template(path), "{path}");
+    }
+}
+
+/// CRLF line ends change no tone, in either tier: not after a line continued with `\`, inside a
+/// here-string, or in a fence.
+#[test]
+fn crlf_line_ends_highlight_as_lf_ones_do() {
+    let texts = [
+        (
+            "Dockerfile",
+            indoc! {r"
+                FROM debian:13
+                RUN apt-get update && \
+                    apt-get install -y curl
+                COPY . /app
+            "},
+        ),
+        (
+            "greet.ps1",
+            indoc! {r#"
+                $text = @"
+                hello $name
+                "@
+                Write-Host $text
+            "#},
+        ),
+        (
+            "greet.lua",
+            indoc! {r#"
+                local text = "hello \
+                world"
+                print(text)
+            "#},
+        ),
+        (
+            "Main.kt",
+            indoc! {r#"
+                fun main() {
+                    println("hello") // c
+                }
+            "#},
+        ),
+        (
+            "README.md",
+            indoc! {"
+                # Title
+                ```kotlin
+                val answer = 42 // c
+                ```
+            "},
+        ),
+    ];
+    for (path, text) in texts {
+        let crlf = text.replace('\n', "\r\n");
+        assert_eq!(analyzed(path, &crlf), analyzed(path, text), "{path}");
+    }
+}
+
 /// Offsets are bytes through multibyte text and CRLF line ends, which never get a tone.
 #[test]
 fn multibyte_text_and_crlf_keep_their_offsets() {
