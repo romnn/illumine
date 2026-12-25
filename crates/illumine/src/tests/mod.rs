@@ -790,6 +790,31 @@ fn c_tokens() {
     );
 }
 
+/// Files nested hundreds of levels deep keep their tones from the first line on.
+#[test]
+fn deeply_nested_files_highlight() {
+    let depth = 600;
+    let yaml = formatdoc! {"
+        key: value
+        ---
+        {}a
+    ", "- ".repeat(depth)};
+    let blocks: String = (0..depth)
+        .map(|level| format!("{}if x:\n", " ".repeat(level)))
+        .collect();
+    let python = format!("{blocks}{}x = f\"{{a}}\"\n", " ".repeat(depth));
+    for (path, text, token, tone) in [
+        ("deep.yaml", &yaml, "key", Tone::Property),
+        ("deep.py", &python, "if", Tone::Keyword),
+    ] {
+        assert_eq!(
+            tones_of(&analyzed(path, text), text, token),
+            [tone],
+            "{path}"
+        );
+    }
+}
+
 /// A normal C++ file: namespaces, classes, templates and a parameter in the body.
 #[test]
 fn cpp_tokens() {

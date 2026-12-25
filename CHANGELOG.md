@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Highlight text with CRLF line ends, as Windows checkouts have, exactly as the same text with LF.** Dockerfiles went plain after a line continued with `\`, PowerShell after a here-string, and Lua mixed up strings and code after a continued string.
+- **Update the tree-sitter runtime.** A program that uses illumine as a library takes it with `cargo update -p tree-sitter -p tree-sitter-language`.
 - **Read `\` in a path as a folder separator, as `/` is**, so `resolve` and `is_template` know a native Windows path such as `chart\templates\web.yaml` or `.vscode\settings.json`.
 - **Highlight code blocks under the everyday names of languages bat covers**: `csharp`, `fsharp`, `objc`, `objectivec`, `postgresql`, `postgres`, `pgsql`, `mysql`, `plsql`, `tsql`, `batch`, `dos`, `dosbatch`, `elisp`, `emacs-lisp`, `scheme`, `vimscript`, `apache`, `apacheconf`, `fortran`, `gdscript`, `assembly` and `x86asm`, which stayed plain, and also `mdx`, `jsonld`, `njk` and `tmpl`. `.fs` files and `fs` blocks are F# now, not GLSL.
 - **No page stops `illumine build` because of its encoding.** One page that was not UTF-8 stopped the whole build, and `illumine serve` answered it with a `502`. Everything outside code blocks now passes through byte for byte, blocks are read and written in the page's own encoding, and `serve` keeps the `Content-Type` the dev server sent. A page with a `<title>` inside a `<select>`, such as an icon's, no longer stops the build either.
