@@ -167,7 +167,7 @@ impl Languages {
     /// name or alias, then by the injection regex that matches it whole.
     ///
     /// Helix finds the longest match anywhere in the name, which works when every language has
-    /// a row; with most languages in the bat tier it would read `csharp` as C, so the regexes
+    /// a row; with most languages in the bat tier it would read `clojure` as C, so the regexes
     /// must match the whole name and anything else is left to bat.
     pub(super) fn by_token(&self, token: &str) -> Option<usize> {
         let token = token.trim();
