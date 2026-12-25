@@ -20,8 +20,9 @@
 //! replaced.
 //! A block whose language neither tier knows keeps its exact text.
 //!
-//! A page's code blocks are read and written in the encoding its `<meta>` names, UTF-8 without
-//! one, and everything outside them passes through byte for byte.
+//! Everything outside a page's code blocks passes through byte for byte, and the blocks are read
+//! and written in the page's encoding: UTF-8 when the page's bytes are, whatever it says, and else
+//! the one its `<meta>` names, or windows-1252.
 //! Bytes of a block that are not valid in that encoding become U+FFFD, as a browser shows them.
 
 use std::cell::RefCell;
@@ -30,10 +31,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use encoding_rs::{UTF_8, WINDOWS_1252};
 use illumine::{Deadline, Syntax};
 use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
-use lol_html::{EndTagHandler, HtmlRewriter, Settings, element, end, text};
+use lol_html::{
+    AsciiCompatibleEncoding, EndTagHandler, HtmlRewriter, Settings, element, end, text,
+};
 
 /// Selects the code element of a fenced code block not yet written.
 const BLOCK: &str = r#"pre > code[class*="language-"]:not([data-illumine])"#;
@@ -162,16 +166,26 @@ impl PageState {
 pub fn highlight_page(html: &[u8]) -> Result<Page, RewritingError> {
     let state = Rc::new(RefCell::new(PageState::default()));
 
+    // Bytes past ASCII that are valid UTF-8 are UTF-8, even where an old `<meta>` says otherwise.
+    // An ASCII page takes the encoding it names, in which its blocks' entities are written.
+    let (encoding, named) = match std::str::from_utf8(html) {
+        Ok(text) => (UTF_8, text.is_ascii()),
+        Err(_) => (WINDOWS_1252, true),
+    };
+    let encoding =
+        AsciiCompatibleEncoding::new(encoding).unwrap_or_else(AsciiCompatibleEncoding::utf_8);
+
     let settings = Settings::new()
-        .with_adjust_charset_on_meta_tag(true)
+        .with_encoding(encoding)
+        .with_adjust_charset_on_meta_tag(named)
         // Strict mode refuses a page with markup it cannot place for certain, such as an icon's
         // `<title>` inside a `<select>`, so that no script hides from a filter; here it would only
         // leave the page plain.
         .with_strict(false)
         .append_element_content_handler(element!(BLOCK, |code| {
-            // A block that starts before the last one ended is part of that one.
-            if state.borrow().open.is_some() {
-                return Ok(());
+            // A block the page never closed ends where the next one starts.
+            if let Some(html) = state.borrow_mut().close() {
+                code.before(&html, ContentType::Html);
             }
             // The value may hold entities, such as Hugo's `language-c&#43;&#43;` for `c++`.
             let Some(language) = code.get_attribute("class").and_then(|class| {
@@ -360,50 +374,82 @@ mod tests {
         })
     }
 
-    /// A page in another encoding keeps its bytes outside its blocks, and its blocks are read and
-    /// written in the encoding its `<meta>` names; a page without blocks passes through unread.
+    /// A page keeps its bytes outside its blocks, and its blocks are read and written, entities
+    /// included, in its encoding.
     #[gtest]
     fn keeps_the_encoding_of_a_page() -> eyre::Result<()> {
-        let html = b"<meta charset=\"iso-8859-1\"><p>\xe9</p>\
-            <pre><code class=\"language-rust\">// \xe9</code></pre>";
-        let page = super::highlight_page(html)?;
+        let latin1: &[u8] = b"<meta charset=\"iso-8859-1\">";
+        // The letter as the page holds it, and as its block is written.
+        for (case, meta, letter, written) in [
+            ("named by its <meta>", latin1, &b"\xe9"[..], &b"\xe9"[..]),
+            ("neither named nor UTF-8", b"", b"\xe9", b"\xe9"),
+            ("ASCII, and named", latin1, b"&eacute;", b"\xe9"),
+            (
+                "UTF-8 under another name",
+                latin1,
+                "é".as_bytes(),
+                "é".as_bytes(),
+            ),
+        ] {
+            let html = [
+                meta,
+                b"<p>",
+                letter,
+                b"</p><pre><code class=\"language-rust\">// ",
+                letter,
+                b"&eacute;</code></pre>",
+            ]
+            .concat();
+            let expected = [
+                meta,
+                b"<p>",
+                letter,
+                b"</p><pre><code class=\"language-rust\" data-illumine=\"\">\
+                <span class=\"hl-comment\">// ",
+                written,
+                written,
+                b"</span></code></pre>",
+            ]
+            .concat();
+            expect_that!(super::highlight_page(&html)?.html, eq(&expected), "{case}");
+        }
 
-        expect_that!(page.blocks, eq(1));
-        expect_that!(
-            page.html,
-            eq(b"<meta charset=\"iso-8859-1\"><p>\xe9</p>\
-                <pre><code class=\"language-rust\" data-illumine=\"\">\
-                <span class=\"hl-comment\">// \xe9</span></code></pre>")
-        );
-
-        let unnamed = b"<p>\xff\xfe \xe9</p>";
-        expect_that!(super::highlight_page(unnamed)?.html, eq(unnamed));
+        let mixed = b"<p>\xff\xfe \xc3\xa9 \xe9</p>";
+        expect_that!(super::highlight_page(mixed)?.html, eq(mixed));
         Ok(())
     }
 
-    /// A block the page never closes keeps its text, highlighted, whether the page ends inside it
-    /// or another block starts there.
+    /// A block the page never closes ends with the page or where the next block starts, and keeps
+    /// its text, highlighted; what follows the next block keeps its markup.
     #[gtest]
     fn keeps_the_text_of_an_unclosed_block() -> eyre::Result<()> {
         let page = highlight_page(indoc! {r#"
             <pre><code class="language-rust">let a = 1;
-            let b = 2;
+            // end
         "#})?;
         expect_that!(page.blocks, eq(1));
         expect_that!(
             page.html,
             eq(indoc! {r#"
                 <pre><code class="language-rust" data-illumine=""><span class="hl-keyword">let</span> a <span class="hl-operator">=</span> <span class="hl-constant">1</span><span class="hl-punctuation">;</span>
-                <span class="hl-keyword">let</span> b <span class="hl-operator">=</span> <span class="hl-constant">2</span><span class="hl-punctuation">;</span>
+                <span class="hl-comment">// end</span>
             "#})
         );
 
         let page = highlight_page(indoc! {r#"
             <pre><code class="language-rust">// first
-            <pre><code class="language-rust">// second</code></pre>
+            <pre><code class="language-toml"># second</code></pre>
+            <p>After</p>
         "#})?;
-        expect_that!(page.html, contains_substring("// first"));
-        expect_that!(page.html, contains_substring("// second"));
+        expect_that!(page.blocks, eq(2));
+        expect_that!(
+            page.html,
+            eq(indoc! {r#"
+                <pre><code class="language-rust" data-illumine=""><span class="hl-comment">// first</span>
+                <span class="hl-comment"># second</span>
+                <p>After</p>
+            "#})
+        );
         Ok(())
     }
 

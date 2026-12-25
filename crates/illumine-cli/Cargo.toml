@@ -20,6 +20,7 @@ doc = false
 [dependencies]
 clap.workspace = true
 color-eyre.workspace = true
+encoding_rs.workspace = true
 html-escape.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
