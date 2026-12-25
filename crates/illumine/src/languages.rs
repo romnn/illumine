@@ -182,7 +182,7 @@ impl Languages {
     /// longer extension, and its path without that extension: `Dockerfile.j2` is Jinja
     /// producing `Dockerfile`.
     pub(super) fn by_template_suffix<'a>(&self, path: &'a str) -> Option<(usize, &'a str)> {
-        let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        let file_name = path.rsplit('/').next().unwrap_or(path);
         let (stem, extension) = file_name.rsplit_once('.')?;
         if stem.is_empty() {
             return None;
@@ -216,7 +216,7 @@ impl Languages {
 
     /// [`Self::by_path`] over the rows `eligible` accepts.
     fn find_by_path(&self, path: &str, eligible: impl Fn(&Row) -> bool) -> Option<usize> {
-        let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+        let file_name = path.rsplit('/').next().unwrap_or(path);
         if file_name.is_empty() {
             return None;
         }

@@ -47,7 +47,7 @@ pub(super) fn by_path(path: &str) -> Option<&'static SyntaxReference> {
 /// The syntax of a file at `path` as [`by_path`] finds it, plain text included, which says the
 /// file is known to hold plain text, such as a `.txt` file.
 pub(super) fn by_path_or_plain(path: &str) -> Option<&'static SyntaxReference> {
-    let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let file_name = path.rsplit('/').next().unwrap_or(path);
     SYNTAXES.find_syntax_by_extension(file_name).or_else(|| {
         file_name
             .match_indices('.')
@@ -135,8 +135,7 @@ pub(super) fn highlight(syntax: &SyntaxReference, text: &str, budget: &Budget<'_
             };
         }
         let content = piece.strip_suffix('\n').unwrap_or(piece);
-        let content = content.strip_suffix('\r').unwrap_or(content);
-        // syntect's newline syntaxes match a line with its `\n`, never a `\r`.
+        // syntect's newline syntaxes match a line with its `\n`, which the last one may lack.
         line.clear();
         line.push_str(content);
         line.push('\n');

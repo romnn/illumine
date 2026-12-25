@@ -151,6 +151,7 @@ impl Resolved {
 ///
 /// The path decides first in both tiers, so a script whose extension says what it is keeps
 /// its language under a launcher's `#!/bin/sh`.
+/// Both `/` and `\` separate its folders.
 ///
 /// A row in the bat tier resolves to the bat syntax it names, never to what bat would detect
 /// from the path.
@@ -180,10 +181,12 @@ pub fn resolve_token(token: &str) -> Syntax {
 /// Whether the file at `path` is a template by its name alone, as [`resolve`] decides, such as a
 /// Helm chart's `templates/deployment.yaml`, a file under chezmoi's `.chezmoitemplates`, or
 /// `nginx.conf.j2`: its text is that of the file it produces only once it is rendered.
+///
+/// Both `/` and `\` separate the path's folders.
 #[must_use]
 pub fn is_template(path: &str) -> bool {
     matches!(
-        named(Languages::standard(), path),
+        named(Languages::standard(), &path.replace('\\', "/")),
         Some(Named::Shared { .. } | Named::Suffix { .. } | Named::Template { .. })
     )
 }
@@ -191,6 +194,7 @@ pub fn is_template(path: &str) -> bool {
 /// Highlights `text` as `syntax` until `deadline`.
 ///
 /// What is not highlighted when the deadline runs out stays plain.
+/// A line may end with `\n` or `\r\n`, which gives the same spans.
 #[must_use]
 pub fn highlight(syntax: &Syntax, text: &str, deadline: Deadline<'_>) -> Highlighted {
     highlight_in(Languages::standard(), syntax, text, deadline)
@@ -259,6 +263,8 @@ fn named<'p>(languages: &Languages, path: &'p str) -> Option<Named<'p>> {
 
 /// [`resolve`] over `languages`.
 fn resolve_in(languages: &Languages, path: &str, text: &str) -> Resolved {
+    // Every rule below reads `/` alone as the separator.
+    let path = &path.replace('\\', "/");
     let of_row = |index: usize| {
         let row = languages.row(index)?;
         Some(Resolved {
@@ -537,6 +543,9 @@ fn highlight_in(
     text: &str,
     deadline: Deadline<'_>,
 ) -> Highlighted {
+    // Several grammars and bat's syntaxes know only `\n` as a line break.
+    // Spans count from the start of their line, so taking a `\r` off its end moves none.
+    let text = &text.replace("\r\n", "\n");
     let Some(limit) = deadline.limit() else {
         return Highlighted {
             lines: into_lines(text, &[]),
