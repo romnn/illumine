@@ -1870,6 +1870,45 @@ fn a_highlighter_out_of_budget_keeps_only_what_it_finished() {
     assert!(last.range.end <= cut.range.end);
 }
 
+/// The everyday names highlight.js, Prism and GitHub have for languages bat covers select bat's
+/// syntax, and the extensions of illumine's own rows are names too.
+#[test]
+fn common_fence_names_are_known() {
+    for (syntax, names) in [
+        (bat("C#"), &["csharp", "c-sharp", "cs", "c#"][..]),
+        (bat("F#"), &["fsharp", "fs", "f#"]),
+        (
+            bat("Objective-C"),
+            &["objc", "obj-c", "objectivec", "objective-c"],
+        ),
+        (
+            bat("SQL"),
+            &["mysql", "pgsql", "plsql", "postgres", "postgresql", "tsql"],
+        ),
+        (
+            bat("Batch File"),
+            &["batch", "bat", "cmd", "dos", "dosbatch"],
+        ),
+        (bat("Lisp"), &["elisp", "emacs-lisp", "lisp", "scheme"]),
+        (bat("VimL"), &["vim", "viml", "vimscript"]),
+        (bat("Apache Conf"), &["apache", "apacheconf"]),
+        (bat("Fortran (Modern)"), &["fortran", "f90"]),
+        (bat("GDScript (Godot Engine)"), &["gdscript"]),
+        (
+            bat("x86_64 Assembly"),
+            &["assembly", "asm", "nasm", "x86asm"],
+        ),
+        (tree("json-ld"), &["jsonld"]),
+        (tree("markdown"), &["mdx"]),
+        (tree("gotmpl"), &["tmpl"]),
+        (tree("jinja"), &["njk"]),
+    ] {
+        for name in names {
+            assert_eq!(resolve_token(name), syntax, "{name}");
+        }
+    }
+}
+
 /// A fence's name resolves as an injection of that name does: by a row's name, alias or
 /// injection regex in its tier, a template row to itself, and else by bat's names.
 #[test]

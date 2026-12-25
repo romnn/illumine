@@ -146,6 +146,7 @@ name = "json-ld"
 tier = "tree-house"
 queries = "json-ld"
 linked = "json"
+aliases = ["jsonld"]
 injection-regex = "json-ld"
 extensions = ["jsonld"]
 
@@ -258,6 +259,7 @@ name = "markdown"
 tier = "tree-house"
 queries = "markdown"
 linked = "markdown"
+aliases = ["mdx"]
 injection-regex = "md|markdown"
 extensions = [
   "md", "livemd", "markdown", "mdx", "mkd", "mkdn", "mdwn", "mdown", "markdn", "mdtxt", "mdtext",
@@ -490,6 +492,7 @@ license = "MIT"
 name = "gotmpl"
 tier = "tree-house"
 queries = "gotmpl"
+aliases = ["tmpl"]
 injection-regex = "gotmpl"
 extensions = ["gotmpl"]
 add = { extensions = ["tmpl"] }
@@ -527,7 +530,7 @@ name = "jinja"
 tier = "tree-house"
 queries = "jinja"
 local-queries = true
-aliases = ["nunjucks"]
+aliases = ["nunjucks", "njk"]
 injection-regex = "jinja"
 extensions = ["jinja", "jinja2", "j2"]
 add = { extensions = ["njk"] }
@@ -593,6 +596,7 @@ license-file = "LICENCE"
 name = "sql"
 tier = "bat"
 bat = "SQL"
+aliases = ["mysql", "pgsql", "plsql", "postgres", "postgresql", "tsql"]
 injection-regex = "sql"
 extensions = ["sql", "dsql"]
 
@@ -604,3 +608,86 @@ tier = "bat"
 bat = "Terraform"
 injection-regex = "(hcl|tf|nomad)"
 extensions = ["hcl", "tf", "nomad"]
+
+# The rows from here on give languages bat has the names that highlight.js, Prism and GitHub use:
+# bat finds a syntax only by its title, such as `C#`, or a file extension.
+[[language]]
+name = "c-sharp"
+tier = "bat"
+bat = "C#"
+injection-regex = "c-?sharp"
+extensions = ["cs", "csx", "cake"]
+
+# bat's syntax set gives `fs` to GLSL.
+[[language]]
+name = "fsharp"
+tier = "bat"
+bat = "F#"
+aliases = ["fs"]
+injection-regex = "fsharp"
+extensions = ["fs", "fsx", "fsi", "fsscript"]
+
+[[language]]
+name = "objective-c"
+tier = "bat"
+bat = "Objective-C"
+aliases = ["obj-c", "objc", "objectivec"]
+
+[[language]]
+name = "batch"
+tier = "bat"
+bat = "Batch File"
+aliases = ["dos", "dosbatch"]
+injection-regex = "(cmd|bat(ch)?)"
+extensions = ["bat", "cmd", "btm"]
+
+[[language]]
+name = "elisp"
+tier = "bat"
+bat = "Lisp"
+aliases = ["emacs-lisp"]
+extensions = ["el"]
+
+[[language]]
+name = "scheme"
+tier = "bat"
+bat = "Lisp"
+injection-regex = "scheme"
+extensions = ["ss", "scm", "sld"]
+shebangs = ["scheme", "guile", "chicken"]
+
+[[language]]
+name = "vim"
+tier = "bat"
+bat = "VimL"
+aliases = ["vimscript"]
+injection-regex = "vim"
+extensions = ["vim"]
+filenames = [".vimrc", ".nvimrc", ".exrc"]
+
+[[language]]
+name = "apacheconf"
+tier = "bat"
+bat = "Apache Conf"
+aliases = ["apache"]
+
+# Locked without Helix's extensions, since bat tells fixed from free form by them.
+[[language]]
+name = "fortran"
+tier = "bat"
+bat = "Fortran (Modern)"
+injection-regex = "fortran"
+locked = ["extensions"]
+
+[[language]]
+name = "gdscript"
+tier = "bat"
+bat = "GDScript (Godot Engine)"
+injection-regex = "gdscript"
+extensions = ["gd"]
+
+[[language]]
+name = "assembly"
+tier = "bat"
+bat = "x86_64 Assembly"
+aliases = ["x86asm"]
