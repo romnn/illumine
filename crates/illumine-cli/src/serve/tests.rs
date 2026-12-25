@@ -182,9 +182,9 @@ fn exchange(address: &str, request: &str) -> eyre::Result<Exchange> {
     Ok(parse(&raw))
 }
 
-/// A full page comes back highlighted as the build highlights it, with its new length, its own
-/// type and `no-store`, and none of the fields of the upstream's bytes, while the request went
-/// upstream with its path, query and host.
+/// A full page comes back highlighted as the build highlights it, with its new length and
+/// `no-store`, and none of the fields of the upstream's bytes, while the request went upstream
+/// with its path, query and host.
 #[gtest]
 fn full_pages_are_highlighted_with_their_own_metadata() -> eyre::Result<()> {
     let origin = Origin::new(|_| {
@@ -214,7 +214,7 @@ fn full_pages_are_highlighted_with_their_own_metadata() -> eyre::Result<()> {
         ),
     )?;
 
-    let highlighted = page::highlight_page(PAGE)?.html;
+    let highlighted = String::from_utf8(page::highlight_page(PAGE.as_bytes())?.html)?;
     expect_that!(got.status, eq("HTTP/1.1 200 OK"));
     expect_that!(String::from_utf8_lossy(&got.body), eq(highlighted.as_str()));
     expect_that!(
@@ -240,6 +240,27 @@ fn full_pages_are_highlighted_with_their_own_metadata() -> eyre::Result<()> {
     let seen = origin.last();
     expect_that!(seen, starts_with("get /sub/page/?q=1 http/1.1\r\n"));
     expect_that!(seen, contains_substring("\r\nhost: preview.test\r\n"));
+    Ok(())
+}
+
+/// A page that is not UTF-8 goes out with its own bytes, and with the type the upstream gave it,
+/// which leaves its encoding to the page's `<meta>`.
+#[gtest]
+fn a_page_in_another_encoding_stays_in_it() -> eyre::Result<()> {
+    let page = b"<meta charset=\"iso-8859-1\"><p>\xe9</p>";
+    let length = format!("Content-Length: {}", page.len());
+    let mut raw = response("200 OK", &["Content-Type: text/html", &length], "");
+    raw.extend_from_slice(page);
+    let origin = Origin::new(move |_| raw.clone())?;
+    let address = proxy(&origin)?;
+    let got = exchange(
+        &address,
+        &request("GET / HTTP/1.1", &["Connection: close"], ""),
+    )?;
+
+    expect_that!(got.status, eq("HTTP/1.1 200 OK"));
+    expect_that!(got.field("content-type"), some(eq("text/html")));
+    expect_that!(got.body, eq(page));
     Ok(())
 }
 

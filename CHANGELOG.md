@@ -4,6 +4,8 @@
 
 - **Highlight text with CRLF line ends, as Windows checkouts have, exactly as the same text with LF.** Dockerfiles went plain after a line continued with `\`, PowerShell after a here-string, and Lua mixed up strings and code after a continued string.
 - **Read `\` in a path as a folder separator, as `/` is**, so `resolve` and `is_template` know a native Windows path such as `chart\templates\web.yaml` or `.vscode\settings.json`.
+- **`illumine build` and `illumine serve` highlight pages in any encoding.** One page that was not UTF-8 stopped the whole build, and `serve` answered it with a `502`. Code blocks are now read and written in the encoding the page's `<meta>` names, everything outside them passes through byte for byte, and `serve` keeps the `Content-Type` the dev server sent. A page with a `<title>` inside a `<select>`, such as an icon's, no longer stops the build either.
+- **`illumine build` keeps the text of a code block the page never closes**, as in a page cut short, instead of deleting it.
 
 ## v0.4.1
 
