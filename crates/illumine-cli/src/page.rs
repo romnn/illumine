@@ -19,6 +19,11 @@
 //! Markup inside an unmarked block, such as the spans of a generator's own highlighter, is
 //! replaced.
 //! A block whose language neither tier knows keeps its exact text.
+//!
+//! Everything outside a page's code blocks passes through byte for byte, and the blocks are read
+//! and written in the page's encoding: UTF-8 when the page's bytes are, whatever it says, and else
+//! the one its `<meta>` names, or windows-1252.
+//! Bytes of a block that are not valid in that encoding become U+FFFD, as a browser shows them.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -26,10 +31,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
+use encoding_rs::{UTF_8, WINDOWS_1252};
 use illumine::{Deadline, Syntax};
 use lol_html::errors::RewritingError;
 use lol_html::html_content::ContentType;
-use lol_html::{EndTagHandler, RewriteStrSettings, element, text};
+use lol_html::{
+    AsciiCompatibleEncoding, EndTagHandler, HtmlRewriter, Settings, element, end, text,
+};
 
 /// Selects the code element of a fenced code block not yet written.
 const BLOCK: &str = r#"pre > code[class*="language-"]:not([data-illumine])"#;
@@ -92,8 +100,8 @@ pub enum Error {
 /// What highlighting one page produced.
 #[derive(Debug)]
 pub struct Page {
-    /// The page with its code blocks highlighted.
-    pub html: String,
+    /// The page with its code blocks highlighted, in the encoding it came in.
+    pub html: Vec<u8>,
     /// The number of blocks highlighted.
     pub blocks: usize,
     /// The languages of blocks left as they were, because neither tier knows them.
@@ -119,7 +127,7 @@ enum Kind {
     Code(Syntax),
 }
 
-/// The block whose end tag the rewriter has not reached yet.
+/// The block whose end the rewriter has not reached yet.
 struct OpenBlock {
     kind: Kind,
     /// The block's text as it appears in the page, still escaped.
@@ -133,16 +141,52 @@ struct PageState {
     unsupported: BTreeSet<String>,
 }
 
+impl PageState {
+    /// Ends the open block and gives its highlighted HTML; `None` when no block is open.
+    fn close(&mut self) -> Option<String> {
+        let block = self.open.take()?;
+        let source = html_escape::decode_html_entities(&block.source);
+        let deadline = Deadline::after(BLOCK_BUDGET);
+        self.blocks += 1;
+        Some(match block.kind {
+            Kind::Console => illumine_html::shell_session(&source, deadline),
+            Kind::Code(syntax) => illumine_html::code(
+                &source,
+                &illumine::highlight(&syntax, &source, deadline).lines,
+            ),
+        })
+    }
+}
+
 /// Highlights every code block of one HTML page.
 ///
 /// # Errors
 ///
 /// Returns an error when the page's markup breaks the rewriter.
-pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
+pub fn highlight_page(html: &[u8]) -> Result<Page, RewritingError> {
     let state = Rc::new(RefCell::new(PageState::default()));
 
-    let settings = RewriteStrSettings::new()
+    // Bytes past ASCII that are valid UTF-8 are UTF-8, even where an old `<meta>` says otherwise.
+    // An ASCII page takes the encoding it names, in which its blocks' entities are written.
+    let (encoding, named) = match std::str::from_utf8(html) {
+        Ok(text) => (UTF_8, text.is_ascii()),
+        Err(_) => (WINDOWS_1252, true),
+    };
+    let encoding =
+        AsciiCompatibleEncoding::new(encoding).unwrap_or_else(AsciiCompatibleEncoding::utf_8);
+
+    let settings = Settings::new()
+        .with_encoding(encoding)
+        .with_adjust_charset_on_meta_tag(named)
+        // Strict mode refuses a page with markup it cannot place for certain, such as an icon's
+        // `<title>` inside a `<select>`, so that no script hides from a filter; here it would only
+        // leave the page plain.
+        .with_strict(false)
         .append_element_content_handler(element!(BLOCK, |code| {
+            // A block the page never closed ends where the next one starts.
+            if let Some(html) = state.borrow_mut().close() {
+                code.before(&html, ContentType::Html);
+            }
             // The value may hold entities, such as Hugo's `language-c&#43;&#43;` for `c++`.
             let Some(language) = code.get_attribute("class").and_then(|class| {
                 html_escape::decode_html_entities(&class)
@@ -174,21 +218,9 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
             // The rewriter's end-tag callbacks must own what they use.
             let state = Rc::clone(&state);
             let on_end: EndTagHandler<'static> = Box::new(move |end| {
-                let mut state = state.borrow_mut();
-                let Some(block) = state.open.take() else {
-                    return Ok(());
-                };
-                let source = html_escape::decode_html_entities(&block.source);
-                let deadline = Deadline::after(BLOCK_BUDGET);
-                let html = match block.kind {
-                    Kind::Console => illumine_html::shell_session(&source, deadline),
-                    Kind::Code(syntax) => illumine_html::code(
-                        &source,
-                        &illumine::highlight(&syntax, &source, deadline).lines,
-                    ),
-                };
-                end.before(&html, ContentType::Html);
-                state.blocks += 1;
+                if let Some(html) = state.borrow_mut().close() {
+                    end.before(&html, ContentType::Html);
+                }
                 Ok(())
             });
             code.on_end_tag(on_end)?;
@@ -219,16 +251,29 @@ pub fn highlight_page(html: &str) -> Result<Page, RewritingError> {
                 chunk.remove();
             }
             Ok(())
+        }))
+        // A page may end inside a block, such as one cut short: its end closes the block, as it
+        // does in a browser.
+        .append_document_content_handler(end!(|end| {
+            if let Some(html) = state.borrow_mut().close() {
+                end.append(&html, ContentType::Html);
+            }
+            Ok(())
         }));
 
-    let html = lol_html::rewrite_str(html, settings)?;
+    let mut highlighted = Vec::with_capacity(html.len());
+    let mut rewriter = HtmlRewriter::new(settings, |chunk: &[u8]| {
+        highlighted.extend_from_slice(chunk);
+    });
+    rewriter.write(html)?;
+    rewriter.end()?;
     let PageState {
         blocks,
         unsupported,
         ..
     } = state.take();
     Ok(Page {
-        html,
+        html: highlighted,
         blocks,
         unsupported,
     })
@@ -258,7 +303,7 @@ pub fn highlight_site(dir: &Path) -> Result<Report, Error> {
 
     let mut report = Report::default();
     for path in pages {
-        let html = std::fs::read_to_string(&path).map_err(|source| Error::Read {
+        let html = std::fs::read(&path).map_err(|source| Error::Read {
             path: path.clone(),
             source,
         })?;
@@ -307,6 +352,117 @@ mod tests {
     use indoc::indoc;
 
     use super::*;
+
+    /// A [`Page`] whose HTML is text.
+    struct TextPage {
+        html: String,
+        blocks: usize,
+        unsupported: BTreeSet<String>,
+    }
+
+    /// Highlights a page in UTF-8.
+    fn highlight_page(html: &str) -> eyre::Result<TextPage> {
+        let Page {
+            html,
+            blocks,
+            unsupported,
+        } = super::highlight_page(html.as_bytes())?;
+        Ok(TextPage {
+            html: String::from_utf8(html)?,
+            blocks,
+            unsupported,
+        })
+    }
+
+    /// A page keeps its bytes outside its blocks, and its blocks are read and written, entities
+    /// included, in its encoding.
+    #[gtest]
+    fn keeps_the_encoding_of_a_page() -> eyre::Result<()> {
+        let latin1: &[u8] = b"<meta charset=\"iso-8859-1\">";
+        // The letter as the page holds it, and as its block is written.
+        for (case, meta, letter, written) in [
+            ("named by its <meta>", latin1, &b"\xe9"[..], &b"\xe9"[..]),
+            ("neither named nor UTF-8", b"", b"\xe9", b"\xe9"),
+            ("ASCII, and named", latin1, b"&eacute;", b"\xe9"),
+            (
+                "UTF-8 under another name",
+                latin1,
+                "é".as_bytes(),
+                "é".as_bytes(),
+            ),
+        ] {
+            let html = [
+                meta,
+                b"<p>",
+                letter,
+                b"</p><pre><code class=\"language-rust\">// ",
+                letter,
+                b"&eacute;</code></pre>",
+            ]
+            .concat();
+            let expected = [
+                meta,
+                b"<p>",
+                letter,
+                b"</p><pre><code class=\"language-rust\" data-illumine=\"\">\
+                <span class=\"hl-comment\">// ",
+                written,
+                written,
+                b"</span></code></pre>",
+            ]
+            .concat();
+            expect_that!(super::highlight_page(&html)?.html, eq(&expected), "{case}");
+        }
+
+        let mixed = b"<p>\xff\xfe \xc3\xa9 \xe9</p>";
+        expect_that!(super::highlight_page(mixed)?.html, eq(mixed));
+        Ok(())
+    }
+
+    /// A block the page never closes ends with the page or where the next block starts, and keeps
+    /// its text, highlighted; what follows the next block keeps its markup.
+    #[gtest]
+    fn keeps_the_text_of_an_unclosed_block() -> eyre::Result<()> {
+        let page = highlight_page(indoc! {r#"
+            <pre><code class="language-rust">let a = 1;
+            // end
+        "#})?;
+        expect_that!(page.blocks, eq(1));
+        expect_that!(
+            page.html,
+            eq(indoc! {r#"
+                <pre><code class="language-rust" data-illumine=""><span class="hl-keyword">let</span> a <span class="hl-operator">=</span> <span class="hl-constant">1</span><span class="hl-punctuation">;</span>
+                <span class="hl-comment">// end</span>
+            "#})
+        );
+
+        let page = highlight_page(indoc! {r#"
+            <pre><code class="language-rust">// first
+            <pre><code class="language-toml"># second</code></pre>
+            <p>After</p>
+        "#})?;
+        expect_that!(page.blocks, eq(2));
+        expect_that!(
+            page.html,
+            eq(indoc! {r#"
+                <pre><code class="language-rust" data-illumine=""><span class="hl-comment">// first</span>
+                <span class="hl-comment"># second</span>
+                <p>After</p>
+            "#})
+        );
+        Ok(())
+    }
+
+    /// Markup the rewriter cannot place for certain, such as an icon's `<title>` inside a
+    /// `<select>`, does not keep a page from being highlighted.
+    #[gtest]
+    fn highlights_a_page_with_ambiguous_markup() -> eyre::Result<()> {
+        let page = highlight_page(
+            r#"<select><svg><title>x</title></svg></select><pre><code class="language-rust">fn a() {}</code></pre>"#,
+        )?;
+        expect_that!(page.blocks, eq(1));
+        Ok(())
+    }
 
     /// A TOML block gains token spans, and its quotes stay escaped.
     #[gtest]

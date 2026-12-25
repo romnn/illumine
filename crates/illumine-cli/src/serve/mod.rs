@@ -11,9 +11,9 @@
 //! - **Rewrite.** A response is highlighted only when it is a full page: a `200` of exactly
 //!   `text/html`, in UTF-8 or without a charset, without a content coding, a `Content-Range` or
 //!   `Cache-Control: no-transform` on either hop.
-//!   The page goes out as a `200` of `text/html; charset=utf-8` with its new length and
-//!   `Cache-Control: no-store`, without the upstream's validators, range, coding, age, expiry or
-//!   digest fields, which describe the bytes before the rewrite; its other headers stay.
+//!   The page goes out as a `200` with its new length and `Cache-Control: no-store`, without the
+//!   upstream's validators, range, coding, age, expiry or digest fields, which describe the bytes
+//!   before the rewrite; its other headers stay.
 //!   A `HEAD` of such a page gets the same headers and no length.
 //! - **Relay.** Everything else, a `206`, `304` or redirect, an error, an asset, an event stream
 //!   or a page that is not eligible, goes out with the upstream's status, end-to-end headers and
@@ -68,7 +68,7 @@ const HOP: &[&str] = &[
 ];
 
 /// The fields a highlighted page drops: they describe the upstream's bytes, not the page the
-/// client gets, and the page sets its own type and caching.
+/// client gets, and the page sets its own caching.
 const REWRITTEN: &[&str] = &[
     "accept-ranges",
     "age",
@@ -77,7 +77,6 @@ const REWRITTEN: &[&str] = &[
     "content-encoding",
     "content-length",
     "content-range",
-    "content-type",
     "digest",
     "etag",
     "expires",
@@ -125,8 +124,6 @@ enum Error {
     Request(#[from] hyper::http::Error),
     #[error("the upstream failed")]
     Upstream(#[from] hyper::Error),
-    #[error("the upstream's page is not UTF-8")]
-    Encoding(#[source] std::string::FromUtf8Error),
     #[error("failed to highlight the page")]
     Rewrite(#[from] lol_html::errors::RewritingError),
     #[error("the highlighter stopped")]
@@ -143,8 +140,7 @@ impl Error {
             | Self::Timeout
             | Self::Switch
             | Self::Request(_)
-            | Self::Upstream(_)
-            | Self::Encoding(_) => StatusCode::BAD_GATEWAY,
+            | Self::Upstream(_) => StatusCode::BAD_GATEWAY,
         }
     }
 }
@@ -280,10 +276,6 @@ async fn forward(
     }
 
     // Rewrite
-    parts.headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=utf-8"),
-    );
     parts
         .headers
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -294,11 +286,7 @@ async fn forward(
         .await
         .map_err(|_| Error::Timeout)??
         .to_bytes();
-    let page = tokio::task::spawn_blocking(move || {
-        let html = String::from_utf8(bytes.into()).map_err(Error::Encoding)?;
-        Ok::<_, Error>(page::highlight_page(&html)?)
-    })
-    .await??;
+    let page = tokio::task::spawn_blocking(move || page::highlight_page(&bytes)).await??;
     Ok(Response::from_parts(
         parts,
         Either::Left(Full::new(Bytes::from(page.html))),
