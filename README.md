@@ -87,7 +87,7 @@ git = "https://github.com/romnn/tree-sitter"
 branch = "main"
 ```
 
-- **Build requirements:** Rust, `git`, network access, and C and C++ compilers. The first build
+- **Build requirements:** Rust, `git`, network access, and a C compiler. The first build
   downloads the grammars and queries at pinned revisions and compiles the grammars, which takes a
   few minutes. Everything is compiled in, so your program needs nothing at runtime.
 - **Third-party notices:** a program that contains `illumine` must ship the licenses of what is

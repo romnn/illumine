@@ -174,43 +174,25 @@ struct Located<'a> {
     entry: Entry,
 }
 
-/// Compiles `grammar`'s sources in `directory` into static libraries under `out_dir`: its C,
-/// and its C++ scanner apart, which links the C++ standard library.
+/// Compiles `grammar`'s sources in `directory` into a static library under `out_dir`.
 ///
 /// Each grammar includes the `tree_sitter/parser.h` its parser was generated with, so each
 /// compiles with its own `src/` as the include path.
 fn compile(grammar: &Grammar, directory: &Path, out_dir: &Path) -> Result<(), Error> {
     let src = directory.join("src");
-    let (cpp, c): (Vec<&String>, Vec<&String>) = grammar.sources.iter().partition(|file| {
-        Path::new(file).extension().is_some_and(|extension| {
-            extension.eq_ignore_ascii_case("cc") || extension.eq_ignore_ascii_case("cpp")
+    cc::Build::new()
+        .std("c11")
+        .include(&src)
+        .out_dir(out_dir)
+        .files(grammar.sources.iter().map(|file| src.join(file)))
+        // The generated code is not ours to fix, so its warnings stay quiet.
+        .warnings(false)
+        .cargo_warnings(false)
+        .try_compile(&format!("tree-sitter-{}", grammar.name))
+        .map_err(|source| Error::Compile {
+            name: grammar.name.clone(),
+            source,
         })
-    });
-    for (files, is_cpp) in [(c, false), (cpp, true)] {
-        if files.is_empty() {
-            continue;
-        }
-        let mut build = cc::Build::new();
-        build
-            .cpp(is_cpp)
-            .include(&src)
-            .out_dir(out_dir)
-            .files(files.iter().map(|file| src.join(file)))
-            // The generated code is not ours to fix, so its warnings stay quiet.
-            .warnings(false)
-            .cargo_warnings(false);
-        if !is_cpp {
-            build.std("c11");
-        }
-        let suffix = if is_cpp { "-scanner" } else { "" };
-        build
-            .try_compile(&format!("tree-sitter-{}{suffix}", grammar.name))
-            .map_err(|source| Error::Compile {
-                name: grammar.name.clone(),
-                source,
-            })?;
-    }
-    Ok(())
 }
 
 /// The generated module: the grammars' C entry points, a `LanguageFn` constant for each, the

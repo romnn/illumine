@@ -8,6 +8,7 @@
 - **Highlight code blocks under the everyday names of languages bat covers**: `csharp`, `fsharp`, `objc`, `objectivec`, `postgresql`, `postgres`, `pgsql`, `mysql`, `plsql`, `tsql`, `batch`, `dos`, `dosbatch`, `elisp`, `emacs-lisp`, `scheme`, `vimscript`, `apache`, `apacheconf`, `fortran`, `gdscript`, `assembly` and `x86asm`, which stayed plain, and also `mdx`, `jsonld`, `njk` and `tmpl`. `.fs` files and `fs` blocks are F# now, not GLSL.
 - **No page stops `illumine build` because of its encoding.** One page that was not UTF-8 stopped the whole build, and `illumine serve` answered it with a `502`. Everything outside code blocks now passes through byte for byte, blocks are read and written in the page's own encoding, and `serve` keeps the `Content-Type` the dev server sent. A page with a `<title>` inside a `<select>`, such as an icon's, no longer stops the build either.
 - **`illumine build` keeps the text of a code block the page never closes**, as in a page cut short, instead of deleting it.
+- **Highlight YAML to the end of the file past a list or map whose closing bracket is at its key's indentation, and past a key longer than 127 columns.** YAML now uses the maintained tree-sitter-grammars/tree-sitter-yaml grammar, whose scanner is C, so building illumine no longer needs a C++ compiler.
 
 ## v0.4.1
 

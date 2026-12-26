@@ -760,6 +760,37 @@ fn yaml_tokens() {
     );
 }
 
+/// A list or map in brackets may close at its key's indentation, and a key may be longer than 127
+/// columns: what follows either is highlighted.
+#[test]
+fn yaml_highlights_past_closing_brackets_and_long_keys() {
+    let long_key = "word ".repeat(40);
+    let text = formatdoc! {"
+        branches: [
+          main,
+        ]
+        services:
+          web: {{
+            port: 80,
+          }}
+          {long_key}: translated
+        jobs: 1
+    "};
+    expect_tones(
+        "ci.yml",
+        &text,
+        &tree("yaml"),
+        &[
+            ("services", Tone::Property),
+            ("port: ⟨80⟩", Tone::Constant),
+            (long_key.trim_end(), Tone::Property),
+            ("translated", Tone::String),
+            ("jobs", Tone::Property),
+            ("jobs: ⟨1⟩", Tone::Constant),
+        ],
+    );
+}
+
 /// C, in a header, which is C by default.
 #[test]
 fn c_tokens() {

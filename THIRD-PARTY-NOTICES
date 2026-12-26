@@ -866,11 +866,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-yaml: https://github.com/ikatyang/tree-sitter-yaml at 0e36bed171768908f331ff7dff9d956bae016efb (MIT)
+yaml: https://github.com/tree-sitter-grammars/tree-sitter-yaml at a1c4812a73ec5e089de8e441fdea3a921e8d5079 (MIT)
 
-The MIT License (MIT)
-
-Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang)
+Copyright (c) 2024 tree-sitter-grammars contributors
+Copyright (c) 2019-2021 Ika
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

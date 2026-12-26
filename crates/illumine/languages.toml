@@ -274,6 +274,9 @@ queries = "markdown.inline"
 linked = "markdown.inline"
 injection-regex = "markdown\\.inline"
 
+# Helix pins a YAML grammar that is no longer maintained, whose scanner loses the rest of the file
+# after a closing bracket at its key's indentation or a key past column 127, so the grammar is
+# locked to its maintained fork, which Helix's queries fit.
 [[language]]
 name = "yaml"
 tier = "tree-house"
@@ -285,12 +288,13 @@ filenames = [
   ".puppeteerrc",
 ]
 globs = [".gem/credentials", ".kube/config", ".kube/kuberc", ".bundle/config"]
+locked = ["grammar"]
 
-# Its scanner is C++, which includes schema.generated.cc itself.
+# Its scanner includes one of the schemas beside it, schema.core.c, itself.
 [language.grammar]
-git = "https://github.com/ikatyang/tree-sitter-yaml"
-rev = "0e36bed171768908f331ff7dff9d956bae016efb"
-sources = ["parser.c", "scanner.cc"]
+git = "https://github.com/tree-sitter-grammars/tree-sitter-yaml"
+rev = "a1c4812a73ec5e089de8e441fdea3a921e8d5079"
+sources = ["parser.c", "scanner.c"]
 license = "MIT"
 
 # `.h` is C, the deterministic default for a header both C and C++ use; Helix makes it C++.
