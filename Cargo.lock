@@ -1473,7 +1473,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter"
 version = "0.27.2"
-source = "git+https://github.com/romnn/tree-sitter?branch=main#093870af4771d42537163edf7f0241ecfcdfb232"
+source = "git+https://github.com/romnn/tree-sitter?branch=main#cf0c37bdf94d7f4adffd201f4dc0561b3e2c1032"
 dependencies = [
  "cc",
  "regex",
@@ -1505,7 +1505,7 @@ dependencies = [
 [[package]]
 name = "tree-sitter-language"
 version = "0.1.9"
-source = "git+https://github.com/romnn/tree-sitter?branch=main#093870af4771d42537163edf7f0241ecfcdfb232"
+source = "git+https://github.com/romnn/tree-sitter?branch=main#cf0c37bdf94d7f4adffd201f4dc0561b3e2c1032"
 
 [[package]]
 name = "tree-sitter-md"
